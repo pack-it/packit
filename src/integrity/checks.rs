@@ -63,11 +63,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn intial_check_duplicates() {
+        let mut seen = HashSet::new();
+        for check in INITIAL_CHECKS {
+            assert!(!seen.contains(&check));
+            seen.insert(check);
+        }
+    }
+
+    #[test]
     fn check_duplicates() {
         let mut seen = HashSet::new();
         for check in CHECKS {
             assert!(!seen.contains(&check));
             seen.insert(check);
         }
+    }
+
+    #[test]
+    fn overlapping_checks() {
+        let initial_checks = HashSet::from(INITIAL_CHECKS);
+        let checks = HashSet::from(CHECKS);
+        assert!(initial_checks.is_disjoint(&checks));
     }
 }
