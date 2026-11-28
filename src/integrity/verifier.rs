@@ -8,7 +8,7 @@ use crate::{
     installer::types::{OptionalPackageId, PackageId},
     integrity::{
         Issue,
-        checks::{CHECKS, CONFIG_VERIFIED_INDEX, Check, REGISTER_VERIFIED_INDEX},
+        checks::{CHECKS, Check, INITIAL_CHECKS},
         error::{Result, VerifierError},
         repairer, verifier_checks,
     },
@@ -35,12 +35,15 @@ impl Verifier {
         }
     }
 
-    /// Gets the next normal check result.
+    /// Gets the next check result.
     /// Returns and `Issue` if an issue is found, `None` if no issues are found.
     pub fn next_check(&mut self) -> Result<Option<Issue>> {
-        let check = match CHECKS.get(self.current_check) {
+        let check = match INITIAL_CHECKS.get(self.current_check) {
             Some(check) => check,
-            None => return Ok(None),
+            None => match CHECKS.get(self.current_check - INITIAL_CHECKS.len()) {
+                Some(check) => check,
+                None => return Ok(None),
+            },
         };
 
         // Increase current issue
@@ -48,75 +51,7 @@ impl Verifier {
 
         debug!("Performing check '{check:?}'");
 
-        let issue = match check {
-            Check::Permissions => verifier_checks::initial::check_permissions()?,
-            Check::ConfigExistence => verifier_checks::initial::check_config_existence()?,
-            Check::ConfigSyntax => verifier_checks::initial::check_config_syntax()?,
-            Check::RegisterExistence => verifier_checks::initial::check_register_existence()?,
-            Check::RegisterSyntax => verifier_checks::initial::check_register_syntax()?,
-            Check::PackitGroup => verifier_checks::general::check_packit_group(&self.get_config()?)?,
-            Check::StrayDirectory => verifier_checks::general::check_stray_directories(&self.get_config()?)?,
-            Check::InvalidFiles => {
-                let (config, register, packages) = self.prepare_arguments()?;
-                verifier_checks::general::check_invalid_files(&packages, &register, &config)?
-            },
-            Check::RegisterConsistency => {
-                let config = self.get_config()?;
-                verifier_checks::package::check_register_consistency(&self.get_register(&config)?, &config)?
-            },
-            Check::StorageConsistency => {
-                let (config, _, packages) = self.prepare_arguments()?;
-                verifier_checks::package::check_storage_consistency(&packages, &config)?
-            },
-            Check::LocalMetadataExistence => {
-                let (config, _, packages) = self.prepare_arguments()?;
-                verifier_checks::package::check_local_metadata_existence(&packages, &config)?
-            },
-            Check::DependencyTree => {
-                let (_, register, packages) = self.prepare_arguments()?;
-                verifier_checks::package::check_dependency_tree(&packages, &register)
-            },
-            Check::Alterations => {
-                let (config, register, packages) = self.prepare_arguments()?;
-                verifier_checks::package::check_alterations(&packages, &register, &config)?
-            },
-            Check::MissingDependencies => {
-                let (config, register, packages) = self.prepare_arguments()?;
-                verifier_checks::package::check_missing_dependencies(&packages, &register, &config)?
-            },
-            Check::InvalidDependencies => {
-                let (config, register, packages) = self.prepare_arguments()?;
-                verifier_checks::package::check_invalid_dependencies(&packages, &register, &config)?
-            },
-            Check::MissingDependents => {
-                let (_, register, packages) = self.prepare_arguments()?;
-                verifier_checks::package::check_missing_dependents(&packages, &register)
-            },
-            Check::InvalidDependents => {
-                let (_, register, packages) = self.prepare_arguments()?;
-                verifier_checks::package::check_invalid_dependents(&packages, &register)
-            },
-            Check::MissingDependencySymlinks => {
-                let (config, register, packages) = self.prepare_arguments()?;
-                verifier_checks::package::check_missing_dir_dependencies(&packages, &register, &config)?
-            },
-            Check::InvalidActive => {
-                let (config, register, packages) = self.prepare_arguments()?;
-                verifier_checks::package::check_invalid_active(&packages.iter().map(|p| p.name.clone()).collect(), &register, &config)?
-            },
-            Check::ForbiddenLink => {
-                let (config, register, packages) = self.prepare_arguments()?;
-                verifier_checks::package::check_forbidden_link(&packages, &register, &config)?
-            },
-            Check::MissingLink => {
-                let (config, register, packages) = self.prepare_arguments()?;
-                verifier_checks::package::check_missing_link(&packages, &register, &config)?
-            },
-            Check::Test => {
-                let (config, register, packages) = self.prepare_arguments()?;
-                verifier_checks::package::check_test(&packages, &register, &config)?
-            },
-        };
+        let issue = self.match_check(check)?;
 
         if issue.is_some() {
             self.issues_found += 1;
@@ -125,141 +60,105 @@ impl Verifier {
         Ok(issue)
     }
 
+    /// Matches the check type and executes the corresponding check.
+    /// Returns an `Issue` if an issue is found, `None` otherwise.
+    fn match_check(&mut self, check: &Check) -> Result<Option<Issue>> {
+        match check {
+            Check::Permissions => return verifier_checks::initial::check_permissions(),
+            Check::ConfigExistence => return verifier_checks::initial::check_config_existence(),
+            Check::ConfigSyntax => return verifier_checks::initial::check_config_syntax(),
+            Check::RegisterExistence => return verifier_checks::initial::check_register_existence(),
+            Check::RegisterSyntax => return verifier_checks::initial::check_register_syntax(),
+
+            _ => {},
+        };
+
+        // Make sure that all the initial checks have been done before loading the packit files
+        if self.current_check < INITIAL_CHECKS.len() {
+            return Err(VerifierError::UnreachableError {
+                msg: "Tried to load packit files before all initial checks were done".to_string(),
+            });
+        }
+
+        // These must be loaded every iteration, because the files could have changed in a fix
+        let config = Config::from(&Config::get_default_path())?;
+        let register_dir = PackageRegister::get_path(&config.prefix_directory);
+        let register = PackageRegister::from(&register_dir)?;
+        let packages = self.get_packages(&register, &config);
+
+        match check {
+            Check::PackitGroup => verifier_checks::general::check_packit_group(&config),
+            Check::StrayDirectory => verifier_checks::general::check_stray_directories(&config),
+            Check::InvalidFiles => verifier_checks::general::check_invalid_files(&packages, &register, &config),
+            Check::RegisterConsistency => verifier_checks::package::check_register_consistency(&register, &config),
+            Check::StorageConsistency => verifier_checks::package::check_storage_consistency(&packages, &config),
+            Check::LocalMetadataExistence => verifier_checks::package::check_local_metadata_existence(&packages, &config),
+            Check::DependencyTree => Ok(verifier_checks::package::check_dependency_tree(&packages, &register)),
+            Check::Alterations => verifier_checks::package::check_alterations(&packages, &register, &config),
+            Check::MissingDependencies => verifier_checks::package::check_missing_dependencies(&packages, &register, &config),
+            Check::InvalidDependencies => verifier_checks::package::check_invalid_dependencies(&packages, &register, &config),
+            Check::MissingDependents => Ok(verifier_checks::package::check_missing_dependents(&packages, &register)),
+            Check::InvalidDependents => Ok(verifier_checks::package::check_invalid_dependents(&packages, &register)),
+            Check::MissingDependencySymlinks => verifier_checks::package::check_missing_dir_dependencies(&packages, &register, &config),
+            Check::InvalidActive => {
+                verifier_checks::package::check_invalid_active(&packages.iter().map(|p| p.name.clone()).collect(), &register, &config)
+            },
+            Check::ForbiddenLink => verifier_checks::package::check_forbidden_link(&packages, &register, &config),
+            Check::MissingLink => verifier_checks::package::check_missing_link(&packages, &register, &config),
+            Check::Test => verifier_checks::package::check_test(&packages, &register, &config),
+
+            _ => todo!("This check is not implemented"),
+        }
+    }
+
     /// Fixes the given issue by executing the fix for that issue.
-    /// Note that the register must be saved here when the register is used and mutated.
     pub fn fix(&mut self, issue: Issue) -> Result<()> {
+        match &issue {
+            Issue::MissingConfig => return repairer::initial::fix_missing_config(),
+            Issue::BrokenConfig => return repairer::initial::fix_broken_config(),
+            Issue::MissingRegister => return repairer::initial::fix_missing_register(),
+            Issue::BrokenRegister => return repairer::initial::fix_broken_register(),
+            Issue::IncorrectPermissions(directories) => return repairer::initial::fix_unwritable_directories(directories),
+
+            _ => {},
+        }
+
+        // These must be loaded every iteration, because the files could have changed in a fix
+        let config = Config::from(&Config::get_default_path())?;
+        let register_dir = PackageRegister::get_path(&config.prefix_directory);
+        let mut register = PackageRegister::from(&register_dir)?;
+        let manager = RepositoryManager::new(&config);
+
         match issue {
-            Issue::MissingConfig => repairer::initial::fix_missing_config()?,
-            Issue::BrokenConfig => repairer::initial::fix_broken_config()?,
-            Issue::MissingRegister => repairer::initial::fix_missing_register()?,
-            Issue::BrokenRegister => repairer::initial::fix_broken_register()?,
-            Issue::IncorrectPermissions(directories) => repairer::initial::fix_unwritable_directories(directories)?,
             Issue::StrayDirectories(strays) => repairer::general::fix_stray_directories(strays)?,
             Issue::InvalidFiles(invalid) => repairer::general::fix_invalid_files(&invalid)?,
-            Issue::BrokenTree(missing) => {
-                let config = self.get_config()?;
-                let mut register = self.get_register(&config)?;
-                let manager = RepositoryManager::new(&config);
-                repairer::package::fix_broken_tree(missing, &mut register, &config, &manager)?;
-                register.save_to(&PackageRegister::get_path(&config.prefix_directory))?
-            },
-            Issue::InconsistentStorage(missing) => {
-                let config = self.get_config()?;
-                let mut register = self.get_register(&config)?;
-                let manager = RepositoryManager::new(&config);
-                repairer::package::fix_inconsistent_storage(missing, &mut register, &config, &manager)?;
-                register.save_to(&PackageRegister::get_path(&config.prefix_directory))?
-            },
+            Issue::BrokenTree(missing) => repairer::package::fix_broken_tree(missing, &mut register, &config, &manager)?,
+            Issue::InconsistentStorage(missing) => repairer::package::fix_inconsistent_storage(missing, &mut register, &config, &manager)?,
             Issue::InconsistentRegister(missing) => {
-                let config = self.get_config()?;
-                let mut register = self.get_register(&config)?;
-                let manager = RepositoryManager::new(&config);
-                repairer::package::fix_inconsistent_register(missing, &mut register, &config, &manager)?;
-                register.save_to(&PackageRegister::get_path(&config.prefix_directory))?
+                repairer::package::fix_inconsistent_register(missing, &mut register, &config, &manager)?
             },
             Issue::MissingLocalMetadata(missing) => {
-                let config = self.get_config()?;
-                let mut register = self.get_register(&config)?;
-                let manager = RepositoryManager::new(&config);
-                repairer::package::fix_missing_local_metadata(missing, &mut register, &config, &manager)?;
-                register.save_to(&PackageRegister::get_path(&config.prefix_directory))?
+                repairer::package::fix_missing_local_metadata(missing, &mut register, &config, &manager)?
             },
-            Issue::MissingDependencies(missing) => {
-                let config = self.get_config()?;
-                let mut register = self.get_register(&config)?;
-                let manager = RepositoryManager::new(&config);
-                repairer::package::fix_missing_dependencies(missing, &mut register, &manager)?;
-                register.save_to(&PackageRegister::get_path(&config.prefix_directory))?
-            },
-            Issue::InvalidDependencies(invalid) => {
-                let config = self.get_config()?;
-                let mut register = self.get_register(&config)?;
-                repairer::package::fix_invalid_dependencies(invalid, &mut register)?;
-                register.save_to(&PackageRegister::get_path(&config.prefix_directory))?
-            },
-            Issue::MissingDependents(missing) => {
-                let config = self.get_config()?;
-                let mut register = self.get_register(&config)?;
-                repairer::package::fix_missing_dependents(missing, &mut register);
-                register.save_to(&PackageRegister::get_path(&config.prefix_directory))?
-            },
-            Issue::InvalidDependents(invalid) => {
-                let config = self.get_config()?;
-                let mut register = self.get_register(&config)?;
-                repairer::package::fix_invalid_dependents(invalid, &mut register);
-                register.save_to(&PackageRegister::get_path(&config.prefix_directory))?
-            },
-            Issue::MissingDependencySymlinks(missing) => {
-                let config = self.get_config()?;
-                repairer::package::fix_missing_dir_dependencies(missing, &config)?
-            },
-            Issue::InvalidActive(invalid) => {
-                let config = self.get_config()?;
-                let mut register = self.get_register(&config)?;
-                repairer::package::fix_invalid_active(invalid, &mut register, &config)?;
-                register.save_to(&PackageRegister::get_path(&config.prefix_directory))?
-            },
-            Issue::ForbiddenLink(forbidden) => {
-                let config = self.get_config()?;
-                let mut register = self.get_register(&config)?;
-                repairer::package::fix_forbidden_link(forbidden, &mut register, &config)?;
-                register.save_to(&PackageRegister::get_path(&config.prefix_directory))?
-            },
-            Issue::MissingLinks(missing) => {
-                let config = self.get_config()?;
-                let mut register = self.get_register(&config)?;
-                repairer::package::fix_missing_links(missing, &mut register, &config)?;
-                register.save_to(&PackageRegister::get_path(&config.prefix_directory))?
-            },
-            Issue::FailedTest(failing) => {
-                let config = self.get_config()?;
-                let mut register = self.get_register(&config)?;
-                let manager = RepositoryManager::new(&config);
-                repairer::package::try_reinstall(failing, &mut register, &manager, &config)?;
-                register.save_to(&PackageRegister::get_path(&config.prefix_directory))?
-            },
-            Issue::AlteredPackage(altered) => {
-                let config = self.get_config()?;
-                let mut register = self.get_register(&config)?;
-                let manager = RepositoryManager::new(&config);
-                repairer::package::try_reinstall(altered, &mut register, &manager, &config)?;
-                register.save_to(&PackageRegister::get_path(&config.prefix_directory))?
-            },
+            Issue::MissingDependencies(missing) => repairer::package::fix_missing_dependencies(missing, &mut register, &manager)?,
+            Issue::InvalidDependencies(invalid) => repairer::package::fix_invalid_dependencies(invalid, &mut register)?,
+            Issue::MissingDependents(missing) => repairer::package::fix_missing_dependents(missing, &mut register),
+            Issue::InvalidDependents(invalid) => repairer::package::fix_invalid_dependents(invalid, &mut register),
+            Issue::MissingDependencySymlinks(missing) => repairer::package::fix_missing_dir_dependencies(missing, &config)?,
+            Issue::InvalidActive(invalid) => repairer::package::fix_invalid_active(invalid, &mut register, &config)?,
+            Issue::ForbiddenLink(forbidden) => repairer::package::fix_forbidden_link(forbidden, &mut register, &config)?,
+            Issue::MissingLinks(missing) => repairer::package::fix_missing_links(missing, &mut register, &config)?,
+            Issue::FailedTest(failing) => repairer::package::try_reinstall(failing, &mut register, &manager, &config)?,
+            Issue::AlteredPackage(altered) => repairer::package::try_reinstall(altered, &mut register, &manager, &config)?,
             Issue::MissingPackitGroup => warning!("Fix not executed, because the issue fix is not yet implemented"),
+
+            _ => todo!(),
         }
+
+        // Save changes made to register
+        register.save_to(&PackageRegister::get_path(&config.prefix_directory))?;
 
         Ok(())
-    }
-
-    /// Prepares the arguments for the verifier. Returns a tuple with the config, register and packages to check.
-    fn prepare_arguments(&mut self) -> Result<(Config, PackageRegister, &Vec<PackageId>)> {
-        let config = self.get_config()?;
-        let register = self.get_register(&config)?;
-        let packages = self.get_packages(&register, &config);
-        return Ok((config, register, packages));
-    }
-
-    /// Gets the config if the config has been verified, otherwise returns a `VerifierError::UseBeforeVerify` error.
-    /// This is just an extra check, if the order has correctly been defined this shouldn't be a problem.
-    /// However problems will only appear if the config is broken, so this might be missed if not checked like this.
-    fn get_config(&self) -> Result<Config> {
-        if self.current_check > *CONFIG_VERIFIED_INDEX {
-            return Ok(Config::from(&Config::get_default_path())?);
-        }
-
-        return Err(VerifierError::UseBeforeVerify("config".to_string()));
-    }
-
-    /// Gets the register if the register has been verified, otherwise returns a `VerifierError::UseBeforeVerify` error.
-    /// This is just an extra check, if the order has correctly been defined this shouldn't be a problem.
-    /// However problems will only appear if the register is broken, so this might be missed if not checked like this.
-    fn get_register(&self, config: &Config) -> Result<PackageRegister> {
-        if self.current_check > *REGISTER_VERIFIED_INDEX {
-            let register_dir = PackageRegister::get_path(&config.prefix_directory);
-            return Ok(PackageRegister::from(&register_dir)?);
-        }
-
-        return Err(VerifierError::UseBeforeVerify("register".to_string()));
     }
 
     /// Gets the packages that should be checked, if no packages were given it will get them with the register.
@@ -297,6 +196,6 @@ impl Verifier {
 
     /// Gets the number of checks.
     pub fn get_check_length(&self) -> usize {
-        CHECKS.len()
+        INITIAL_CHECKS.len() + CHECKS.len()
     }
 }
