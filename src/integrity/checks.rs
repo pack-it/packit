@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-only
-use std::sync::LazyLock;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Check {
@@ -27,13 +26,17 @@ pub enum Check {
     Test,
 }
 
-// The order in which all checks should happen.
-pub const CHECKS: [Check; 22] = [
+// The order in which the intial checks should happen
+pub const INITIAL_CHECKS: [Check; 5] = [
     Check::Permissions,
     Check::ConfigExistence,
     Check::ConfigSyntax,
     Check::RegisterExistence,
     Check::RegisterSyntax,
+];
+
+// The order in which checks should happen
+pub const CHECKS: [Check; 17] = [
     Check::StrayDirectory,
     Check::ForbiddenLink,
     Check::MissingLink,
@@ -53,22 +56,6 @@ pub const CHECKS: [Check; 22] = [
     Check::PackitGroup, // Done last, because there is no fix yet
 ];
 
-// Get the index of the last config check (after this check the config can be used)
-pub static CONFIG_VERIFIED_INDEX: LazyLock<usize> = LazyLock::new(|| {
-    CHECKS
-        .iter()
-        .rposition(|check| *check == Check::ConfigExistence || *check == Check::ConfigSyntax)
-        .expect("Expected config check to exist")
-});
-
-// Get the index of the last register check (after this check the register can be used)
-pub static REGISTER_VERIFIED_INDEX: LazyLock<usize> = LazyLock::new(|| {
-    CHECKS
-        .iter()
-        .rposition(|check| *check == Check::RegisterExistence || *check == Check::RegisterSyntax)
-        .expect("Expected register check to exist")
-});
-
 #[cfg(test)]
 mod tests {
     use std::collections::HashSet;
@@ -82,10 +69,5 @@ mod tests {
             assert!(!seen.contains(&check));
             seen.insert(check);
         }
-    }
-
-    #[test]
-    fn check_index_order() {
-        assert!(*CONFIG_VERIFIED_INDEX < *REGISTER_VERIFIED_INDEX);
     }
 }

@@ -20,9 +20,6 @@ use crate::{
 /// The errors that occur during verification.
 #[derive(Error, Debug)]
 pub enum VerifierError {
-    #[error("Tried to load the `{0}` before it was verified")]
-    UseBeforeVerify(String),
-
     #[error("Cannot parse symlink name, because it doesn't end properly")]
     InvalidSymlink,
 
