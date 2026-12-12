@@ -756,6 +756,82 @@ pub mod tests {
     }
 
     #[test]
+    fn find_license_files_test() {
+        let build_dir = tempdir().unwrap();
+        let build_dir = build_dir.path();
+        File::create(&build_dir.join("License")).unwrap();
+        File::create(&build_dir.join("COPYING")).unwrap();
+
+        let source = &create_source(Vec::new(), Vec::new());
+        let files = find_license_files(build_dir, source).unwrap();
+        let files: Vec<_> = files.iter().map(|x| x.path().strip_prefix(build_dir).unwrap().display().to_string()).collect();
+
+        assert_eq!(files, vec!["License".to_string(), "COPYING".to_string()]);
+    }
+
+    #[test]
+    fn find_license_files_top_dir() {
+        let build_dir = tempdir().unwrap();
+        let build_dir = build_dir.path();
+        File::create(&build_dir.join("License")).unwrap();
+        fs::create_dir(&build_dir.join("foo")).unwrap();
+        File::create(&build_dir.join("foo").join("COPYING")).unwrap();
+
+        let source = &create_source(Vec::new(), Vec::new());
+        let files = find_license_files(build_dir, source).unwrap();
+        let files: Vec<_> = files.iter().map(|x| x.path().strip_prefix(build_dir).unwrap().display().to_string()).collect();
+
+        assert_eq!(files, vec!["License".to_string()]);
+    }
+
+    #[test]
+    fn find_license_files_symlinks() {
+        let build_dir = tempdir().unwrap();
+        let build_dir = build_dir.path();
+        File::create(&build_dir.join("License")).unwrap();
+        platform::create_symlink(&build_dir.join("License"), &build_dir.join("COPYING")).unwrap();
+
+        let source = &create_source(Vec::new(), Vec::new());
+        let files = find_license_files(build_dir, source).unwrap();
+        let files: Vec<_> = files.iter().map(|x| x.path().strip_prefix(build_dir).unwrap().display().to_string()).collect();
+
+        // Note that find_license_files does not deduplicate symlinks
+        assert_eq!(files, vec!["License".to_string(), "COPYING".to_string()]);
+    }
+
+    #[test]
+    fn find_license_files_symlinks_top_dir() {
+        let build_dir = tempdir().unwrap();
+        let build_dir = build_dir.path();
+        File::create(&build_dir.join("License")).unwrap();
+        fs::create_dir(&build_dir.join("foo")).unwrap();
+        File::create(&build_dir.join("foo").join("COPYING")).unwrap();
+        platform::create_symlink(&build_dir.join("foo").join("COPYING"), &build_dir.join("COPYING")).unwrap();
+
+        let source = &create_source(Vec::new(), Vec::new());
+        let files = find_license_files(build_dir, source).unwrap();
+        let files: Vec<_> = files.iter().map(|x| x.path().strip_prefix(build_dir).unwrap().display().to_string()).collect();
+
+        assert_eq!(files, vec!["License".to_string(), "COPYING".to_string()]);
+    }
+
+    #[test]
+    fn find_license_files_symlinks_too_deep() {
+        let build_dir = tempdir().unwrap();
+        let build_dir = build_dir.path();
+        let long_path = build_dir.join("x").join("y").join("z");
+        fs::create_dir_all(&long_path).unwrap();
+        File::create(&long_path.join("license")).unwrap();
+        platform::create_symlink(&long_path.join("license"), &build_dir.join("COPYING")).unwrap();
+
+        let source = &create_source(Vec::new(), Vec::new());
+        let files = find_license_files(build_dir, source).unwrap();
+        let files: Vec<_> = files.iter().map(|x| x.path().strip_prefix(build_dir).unwrap().display().to_string()).collect();
+
+        assert_eq!(files, vec!["COPYING".to_string()]);
+    }
+
+    #[test]
     fn is_license_file_valid() {
         assert!(is_license_file("LICENSE"));
         assert!(is_license_file("COPYING"));
