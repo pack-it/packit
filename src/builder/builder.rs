@@ -764,9 +764,10 @@ pub mod tests {
 
         let source = &create_source(Vec::new(), Vec::new());
         let files = find_license_files(build_dir, source).unwrap();
-        let files: Vec<_> = files.iter().map(|x| x.path().strip_prefix(build_dir).unwrap().display().to_string()).collect();
+        let mut files: Vec<_> = files.iter().map(|x| x.path().strip_prefix(build_dir).unwrap().display().to_string()).collect();
+        files.sort();
 
-        assert_eq!(files, vec!["License".to_string(), "COPYING".to_string()]);
+        assert_eq!(files, vec!["COPYING".to_string(), "License".to_string()]);
     }
 
     #[test]
@@ -793,10 +794,11 @@ pub mod tests {
 
         let source = &create_source(Vec::new(), Vec::new());
         let files = find_license_files(build_dir, source).unwrap();
-        let files: Vec<_> = files.iter().map(|x| x.path().strip_prefix(build_dir).unwrap().display().to_string()).collect();
+        let mut files: Vec<_> = files.iter().map(|x| x.path().strip_prefix(build_dir).unwrap().display().to_string()).collect();
+        files.sort();
 
         // Note that find_license_files does not deduplicate symlinks
-        assert_eq!(files, vec!["License".to_string(), "COPYING".to_string()]);
+        assert_eq!(files, vec!["COPYING".to_string(), "License".to_string()]);
     }
 
     #[test]
@@ -810,9 +812,10 @@ pub mod tests {
 
         let source = &create_source(Vec::new(), Vec::new());
         let files = find_license_files(build_dir, source).unwrap();
-        let files: Vec<_> = files.iter().map(|x| x.path().strip_prefix(build_dir).unwrap().display().to_string()).collect();
+        let mut files: Vec<_> = files.iter().map(|x| x.path().strip_prefix(build_dir).unwrap().display().to_string()).collect();
+        files.sort();
 
-        assert_eq!(files, vec!["License".to_string(), "COPYING".to_string()]);
+        assert_eq!(files, vec!["COPYING".to_string(), "License".to_string()]);
     }
 
     #[test]
