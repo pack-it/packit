@@ -137,7 +137,8 @@ impl<'a> Symlinker<'a> {
     }
 
     /// Remove all symlinks that are in any of the `SYMLINK_DIRECTORIES`.
-    /// This should normally not be called. It mainly exists to remove symlinks for broken package installations.
+    /// This is an internal function and should normally not be called from outside.
+    /// It is mainly public to remove symlinks for broken package installations.
     pub fn remove_package_symlinks(&self, install_path: &Path) -> Result<()> {
         for entry in fs::read_dir(&self.config.prefix_directory).err_with_path("read", &self.config.prefix_directory)? {
             let entry = entry.err_with_path("iterate", &self.config.prefix_directory)?;

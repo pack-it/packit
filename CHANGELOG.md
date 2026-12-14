@@ -1,8 +1,8 @@
 # Changelog
-
 All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
 
 ## [Unreleased](https://github.com/pack-it/packit/compare/0.0.5...HEAD)
 
@@ -14,7 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Add support for path inputs in the `checksum` command.
 - Support for running Packit on arm64 musl linux (aarch64-unknown-linux-musl).
 - Support for `doas` in install.sh
-- Rollbacks after failed installations, so Packit is not in a half state (note installs still not atomic)
+- Rollbacks after failed installations, so Packit is not in a half state (note that installations are still not atomic)
 
 ### Changes
 
@@ -27,6 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Fix `LocalMetadataExistence` verifier fix not updating the last refresh and update state in the register.
 - Fix OS version detection not extracting the Linux kernel version correctly.
 - Fix hanging scripts when Packit receives stdin.
+
 
 ## [v0.0.5](https://github.com/pack-it/packit/compare/0.0.4...0.0.5) - 2026-09-21
 

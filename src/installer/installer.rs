@@ -178,7 +178,7 @@ impl<'a> Installer<'a> {
 
             // Save the packages current state. When the state is `None` it means no other version of this package has been installed yet.
             // The state consists of symlink state and active version.
-            let state = self.register.get_package(&node.get_package_id().name).and_then(|p| Some((p.symlinked, p.active_version.clone())));
+            let state = self.register.get_package(&node.get_package_id().name).map(|p| (p.symlinked, p.active_version.clone()));
 
             let dependencies = tree.get_children_ids_filtered(node, InstallLabel::is_dependency);
             let result = match node.get_label().get_type() {
@@ -192,7 +192,7 @@ impl<'a> Installer<'a> {
 
             // Rollback the installation
             if let Err(e) = self.rollback(node.get_package_id(), state) {
-                error!(e, "Failed to rollback install");
+                error!(e, "Failed to rollback installation of {}", node.get_package_id().style());
             }
 
             result?
@@ -272,7 +272,7 @@ impl<'a> Installer<'a> {
             for dependency in &dependencies {
                 let Some(installed_package_version) = self.register.get_package_version(dependency) else {
                     return Err(InstallerError::UnreachableError {
-                        msg: "Dependency package version cannot be found even though it was inserted right before".to_string(),
+                        msg: "Dependency package version cannot be found even though it was checked right before".to_string(),
                     });
                 };
                 installed_dependencies.push(installed_package_version);
@@ -628,10 +628,15 @@ impl<'a> Installer<'a> {
 
     /// Rolls back the changes made by the installation of the given package id.
     fn rollback(&mut self, package_id: &PackageId, state: Option<(bool, Version)>) -> Result<()> {
+        println!("Executing rollback for {}", package_id.style());
+
         // Revert symlink and active version states
         if let Some(state) = &state {
-            let original_id = PackageId::new(package_id.name.clone(), state.1.clone());
-            Symlinker::new(self.config).set_active(self.register, &original_id, state.0)?;
+            let original_active_version = PackageId::new(package_id.name.clone(), state.1.clone());
+            Symlinker::new(self.config).set_active(self.register, &original_active_version, state.0)?;
+
+            println!("Symlink state reset to {}", state.0);
+            println!("Active version reset to {}", state.1.style());
         }
 
         // Try to run the uninstall script (don't return if it fails)
@@ -658,7 +663,9 @@ impl<'a> Installer<'a> {
         }
 
         // Remove (metadata) files
-        fs::remove_dir_all(&directory).err_with_path("remove dirs", &directory)?;
+        if fs::exists(&directory).err_with_path("check existence of", &directory)? {
+            fs::remove_dir_all(&directory).err_with_path("remove dirs", &directory)?;
+        }
 
         if metadata_directory.exists() {
             fs::remove_dir_all(&metadata_directory).err_with_path("remove dirs", &metadata_directory)?;
@@ -776,17 +783,8 @@ impl<'a> Installer<'a> {
         let active_version = installed_package.active_version.clone();
         let install_path = installed_package_version.install_path.clone();
 
-        // Remove package from the register first, so the register has the correct state
-        debug!("Removing {} from the package register", package_id.style());
-        self.register.remove_package_version(&package_id);
-
-        // Check if the package is the active version and symlinked
-        // Remove these symlinks first so the package is harder to use before it reaches a half state during the uninstall
-        if active_version == package_id.version && symlinked {
-            io::remove_symlinks(&self.config.prefix_directory, &directory)?;
-        }
-
         // Change active package when uninstalled package is currently active
+        // Do this before register removal, so the active version doesn't reference a package that doesn't exist anymore
         if active_version == package_id.version {
             let mut other_versions = self.register.get_all_package_versions(&package_id.name);
             other_versions.retain(|x| x.package_id.version != package_id.version);
@@ -798,8 +796,18 @@ impl<'a> Installer<'a> {
             }
         }
 
-        // Run uninstall script
+        // Run uninstall script (Last action before package is broken by uninstall)
         self.run_uninstall_script(&package_id, &install_path)?;
+
+        // Remove package from the register first, so the register has the correct state
+        debug!("Removing {} from the package register", package_id.style());
+        self.register.remove_package_version(&package_id);
+
+        // Check if the package is the active version and symlinked
+        // Remove these symlinks first so the package is harder to use before it reaches a half state during the uninstall
+        if active_version == package_id.version && symlinked {
+            io::remove_symlinks(&self.config.prefix_directory, &directory)?;
+        }
 
         // Remove the dependency symlinks if they exist
         let dependency_directory_path = self.config.prefix_directory.join("dependencies").join(package_id.to_string());
@@ -824,7 +832,6 @@ impl<'a> Installer<'a> {
     /// Returns an `InstallerError::PackageNotFound` error if the package cannot be found.
     fn uninstall_all(&mut self, package_name: &PackageName) -> Result<Vec<PackageId>> {
         let installed_versions = self.register.get_all_package_versions(package_name);
-        let packages: Vec<PackageId> = installed_versions.iter().map(|p| p.package_id.clone()).collect();
 
         // Ask the user if he/she wants to continue when version isn't specified and there are multiple versions installed
         let question = "Version is not specified, do you wish to uninstall all versions of this package?";
@@ -834,19 +841,12 @@ impl<'a> Installer<'a> {
             });
         }
 
-        // Make sure at least one version exists
-        if installed_versions.is_empty() {
-            return Err(InstallerError::PackageNotFound {
-                package_name: package_name.clone(),
-                version: None,
-            });
-        }
-
         let installed_package = match self.register.get_package(package_name) {
             Some(package) => package,
             None => {
-                return Err(InstallerError::UnreachableError {
-                    msg: "Package cannot be found even though it was found before".to_string(),
+                return Err(InstallerError::PackageNotFound {
+                    package_name: package_name.clone(),
+                    version: None,
                 });
             },
         };
@@ -854,20 +854,10 @@ impl<'a> Installer<'a> {
         // Path to the package directory
         let directory = self.config.prefix_directory.join("packages").join(package_name);
 
+        let packages: Vec<PackageId> = installed_versions.iter().map(|p| p.package_id.clone()).collect();
         let symlinked = installed_package.symlinked;
 
-        // Delete the installed package from the register first, so the register has the correct state
-        debug!("Removing {} from the package register", package_name.style());
-        self.register.remove_package(package_name);
-
-        // Remove symlinks if the package was symlinked (this includes the active symlink)
-        // Remove these symlinks first so the package is harder to use before it reaches a half state during the uninstall
-        if symlinked {
-            debug!("Unlinking {}", package_name.style());
-            io::remove_symlinks(&self.config.prefix_directory, &directory)?;
-        }
-
-        // Run uninstall scripts for all versions
+        // Run uninstall scripts for all versions (Last action before package is broken by uninstall)
         for package_id in &packages {
             // Remove the dependency symlinks
             let dependency_directory_path = self.config.prefix_directory.join("dependencies").join(package_id.to_string());
@@ -879,6 +869,17 @@ impl<'a> Installer<'a> {
             let install_path =
                 self.config.prefix_directory.join("packages").join(package_id.name.to_string()).join(package_id.version.to_string());
             self.run_uninstall_script(package_id, &install_path)?;
+        }
+
+        // Delete the installed package from the register first, so the register has the correct state
+        debug!("Removing {} from the package register", package_name.style());
+        self.register.remove_package(package_name);
+
+        // Remove symlinks if the package was symlinked (this includes the active symlink)
+        // Remove these symlinks first so the package is harder to use before it reaches a half state during the uninstall
+        if symlinked {
+            debug!("Unlinking {}", package_name.style());
+            io::remove_symlinks(&self.config.prefix_directory, &directory)?;
         }
 
         if let Some(directory) = directory.to_str() {
