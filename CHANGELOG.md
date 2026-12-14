@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Add support for path inputs in the `checksum` command.
 - Support for running Packit on arm64 musl linux (aarch64-unknown-linux-musl).
 - Support for `doas` in install.sh
+- Rollbacks after failed installations, so Packit is not in a half state (note that installations are still not atomic)
 
 ### Changes
 - The test environment now uses a fresh environment for each test and can be used in parallel.
