@@ -861,12 +861,6 @@ impl<'a> Installer<'a> {
 
         // Run uninstall scripts for all versions (Last action before package is broken by uninstall)
         for package_id in &packages {
-            // Remove the dependency symlinks
-            let dependency_directory_path = self.config.prefix_directory.join("dependencies").join(package_id.to_string());
-            if fs::exists(&dependency_directory_path).err_with_path("check existence of", &dependency_directory_path)? {
-                fs::remove_dir_all(&dependency_directory_path).err_with_path("remove dirs", &dependency_directory_path)?;
-            }
-
             // Run uninstall script
             let install_path =
                 self.config.prefix_directory.join("packages").join(package_id.name.to_string()).join(package_id.version.to_string());
@@ -883,6 +877,14 @@ impl<'a> Installer<'a> {
         if symlinked {
             debug!("Unlinking {}", package_name.style());
             io::remove_symlinks(&self.config.prefix_directory, &directory)?;
+        }
+
+        // Remove the dependency symlinks for all packages
+        for package_id in &packages {
+            let dependency_directory_path = self.config.prefix_directory.join("dependencies").join(package_id.to_string());
+            if fs::exists(&dependency_directory_path).err_with_path("check existence of", &dependency_directory_path)? {
+                fs::remove_dir_all(&dependency_directory_path).err_with_path("remove dirs", &dependency_directory_path)?;
+            }
         }
 
         if let Some(directory) = directory.to_str() {
