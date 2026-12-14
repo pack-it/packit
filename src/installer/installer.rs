@@ -646,6 +646,7 @@ impl<'a> Installer<'a> {
 
         // Remove from register
         self.register.remove_package_version(package_id);
+        self.register.save_to(&PackageRegister::get_path(&self.config.prefix_directory))?;
 
         let mut directory = self.config.prefix_directory.join("packages").join(&package_id.name);
         let mut metadata_directory = self.config.prefix_directory.join("metadata").join(&package_id.name);
@@ -802,6 +803,7 @@ impl<'a> Installer<'a> {
         // Remove package from the register first, so the register has the correct state
         debug!("Removing {} from the package register", package_id.style());
         self.register.remove_package_version(&package_id);
+        self.register.save_to(&PackageRegister::get_path(&self.config.prefix_directory))?;
 
         // Check if the package is the active version and symlinked
         // Remove these symlinks first so the package is harder to use before it reaches a half state during the uninstall
@@ -874,6 +876,7 @@ impl<'a> Installer<'a> {
         // Delete the installed package from the register first, so the register has the correct state
         debug!("Removing {} from the package register", package_name.style());
         self.register.remove_package(package_name);
+        self.register.save_to(&PackageRegister::get_path(&self.config.prefix_directory))?;
 
         // Remove symlinks if the package was symlinked (this includes the active symlink)
         // Remove these symlinks first so the package is harder to use before it reaches a half state during the uninstall
