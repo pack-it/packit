@@ -314,6 +314,32 @@ impl PackageRegister {
         latest
     }
 
+    /// Expands all the optional ids to package ids.
+    /// Returns a list of `PackageId`.
+    /// Returns a `PackageIdNotFound` or `PackageNameNotFound` error if the given optional id doesn't exist in the register.
+    pub fn expand_optional_ids(&self, packages: &[OptionalPackageId]) -> Result<Vec<PackageId>> {
+        let mut package_ids = Vec::new();
+        for optional_id in packages {
+            if let Some(package_id) = optional_id.versioned() {
+                if self.get_package_version(&package_id).is_none() {
+                    return Err(RegisterError::PackageIdNotFound(package_id));
+                }
+
+                package_ids.push(package_id);
+                continue;
+            }
+
+            if self.get_package(&optional_id.name).is_none() {
+                return Err(RegisterError::PackageNameNotFound(optional_id.name.clone()));
+            }
+
+            let package = self.get_package(&optional_id.name).unwrap();
+            package.versions.keys().for_each(|v| package_ids.push(PackageId::new(optional_id.name.clone(), v.clone())));
+        }
+
+        Ok(package_ids)
+    }
+
     /// Returns the set of all repository names that were used for the installed packages.
     pub fn get_repository_names(&self) -> HashSet<&String> {
         self.iterate_all().map(|v| &v.metadata_repository_name).collect()

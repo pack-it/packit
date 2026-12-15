@@ -26,7 +26,7 @@ pub enum Check {
     Test,
 }
 
-// The order in which the intial checks should happen
+// The order in which the initial checks should happen
 pub const INITIAL_CHECKS: [Check; 5] = [
     Check::Permissions,
     Check::ConfigExistence,
@@ -38,10 +38,10 @@ pub const INITIAL_CHECKS: [Check; 5] = [
 // The order in which checks should happen
 pub const CHECKS: [Check; 17] = [
     Check::StrayDirectory,
+    Check::RegisterConsistency, // Needs to happen before package checks, because the packages are retrieved from the register
+    Check::StorageConsistency,
     Check::ForbiddenLink,
     Check::MissingLink,
-    Check::StorageConsistency,
-    Check::RegisterConsistency,
     Check::LocalMetadataExistence,
     Check::InvalidActive,
     Check::MissingDependencies,

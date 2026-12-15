@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 use crate::{
-    cli::{
-        display::logging::{debug, warning},
-        parameter_checks,
-    },
+    cli::display::logging::{debug, warning},
     config::Config,
     installer::types::{OptionalPackageId, PackageId},
     integrity::{
@@ -84,7 +81,7 @@ impl Verifier {
         let config = Config::from(&Config::get_default_path())?;
         let register_dir = PackageRegister::get_path(&config.prefix_directory);
         let register = PackageRegister::from(&register_dir)?;
-        let packages = self.get_packages(&register, &config);
+        let packages = self.get_packages(&register)?;
 
         match check {
             Check::PackitGroup => verifier_checks::general::check_packit_group(&config),
@@ -163,18 +160,21 @@ impl Verifier {
 
     /// Gets the packages that should be checked, if no packages were given it will get them with the register.
     /// Note that we don't know if the register has been adjusted, so we need to get it for every check.
-    fn get_packages(&mut self, register: &PackageRegister, config: &Config) -> &Vec<PackageId> {
+    /// Also note that we use the register to get the packages. The `RegisterConsistency` check has to have run
+    /// before this, so all possible found packages are in the register and checked in other following checks that
+    /// need the packages.
+    fn get_packages(&mut self, register: &PackageRegister) -> Result<&Vec<PackageId>> {
         if self.optional_ids.is_empty() {
             // First set the field, so we can return a reference
             self.expanded_ids = register.iterate_all().map(|p| p.package_id.clone()).collect();
-            return &self.expanded_ids;
+            return Ok(&self.expanded_ids);
         }
 
         if self.expanded_ids.is_empty() {
-            self.expanded_ids = parameter_checks::expand_optional_ids(&register, &config, &self.optional_ids);
+            self.expanded_ids = register.expand_optional_ids(&self.optional_ids)?;
         };
 
-        &self.expanded_ids
+        Ok(&self.expanded_ids)
     }
 
     /// Get the number of issues found.

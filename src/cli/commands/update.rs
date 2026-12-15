@@ -21,6 +21,7 @@ use crate::{
     },
     platforms::Target,
     register::{
+        error::RegisterError,
         metadata::{LocalMetaHandler, error::LocalMetadataError},
         package_register::PackageRegister,
     },
@@ -204,17 +205,25 @@ impl UpdateArgs {
         // If `--all` is specified use all installed packages
         let packages = match self.all {
             // Only filter exclude packages when all is specified
-            true => &register.iterate_all().map(|x| x.package_id.clone()).filter(|x| !self.exclude.contains(&x.name)).collect(),
+            true => register.iterate_all().map(|x| x.package_id.clone()).filter(|x| !self.exclude.contains(&x.name)).collect(),
             false if self.packages.is_empty() => {
                 error!(msg: "No packages specified to refresh");
                 exit(1);
             },
-            false => &parameter_checks::expand_optional_ids(register, config, &self.packages),
+            false => match register.expand_optional_ids(&self.packages) {
+                Ok(package_ids) => package_ids,
+                Err(RegisterError::PackageIdNotFound(package_id)) => not_found::register_package_version(&package_id, register),
+                Err(RegisterError::PackageNameNotFound(package_name)) => not_found::register_package(&package_name, register),
+                Err(e) => {
+                    error!(e, "An unexpected error occurred during the expansion of the given optional ids");
+                    exit(1);
+                },
+            },
         };
 
         let mut found_error = false;
         for package_id in packages {
-            let Some(package_version) = register.get_package_version_mut(package_id) else {
+            let Some(package_version) = register.get_package_version_mut(&package_id) else {
                 error!(msg: "Expected package version {} to exist", package_id.style());
 
                 // Exit because we encountered an unexpected error.
@@ -233,7 +242,7 @@ impl UpdateArgs {
             };
 
             // Refresh metadata
-            let local_meta = LocalMetaHandler::new(&config.prefix_directory).get_package(package_id);
+            let local_meta = LocalMetaHandler::new(&config.prefix_directory).get_package(&package_id);
             let updated_metadata = match local_meta.refresh(&provider, package_version.revision) {
                 Ok(updated_metadata) => updated_metadata,
                 Err(LocalMetadataError::MetadataRevisionMismatch) => {

@@ -102,6 +102,8 @@ pub fn fix_inconsistent_storage(
 }
 
 /// Fixes an inconsistent register by gathering still existing data from the Packit directories.
+/// TODO: Note that this fix depends on stuff that is still yet to be checked (working symlinks).
+/// Therefore we can only use them if they exist, otherwise a sensible default has to be used instead.
 pub fn fix_inconsistent_register(
     missing: HashSet<PackageId>,
     register: &mut PackageRegister,

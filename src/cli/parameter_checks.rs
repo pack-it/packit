@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
-use std::{collections::HashSet, fs};
+use std::collections::HashSet;
 
 use crate::{
-    cli::display::{not_found, styled::Styled},
-    config::Config,
+    cli::display::styled::Styled,
     installer::types::{OptionalPackageId, PackageId, PackageName},
-    register::package_register::PackageRegister,
-    utils::unwrap_or_exit::UnwrapOrExit,
 };
 
 /// Gets all the duplicate package arguments. Packages are duplicate if they have the same name and version
@@ -45,33 +42,6 @@ pub fn get_package_duplicates(packages: &Vec<PackageName>) -> HashSet<String> {
     }
 
     duplicates
-}
-
-/// Expands all the optional ids to package ids. Will exit with a not found error if the given optional id doesn't exist in the register.
-/// Returns a list of `PackageId`.
-pub fn expand_optional_ids(register: &PackageRegister, config: &Config, packages: &[OptionalPackageId]) -> Vec<PackageId> {
-    let mut package_ids = Vec::new();
-    for optional_id in packages {
-        if let Some(package_id) = optional_id.versioned() {
-            let installed_directory = config.prefix_directory.join("packages").join(&package_id.name).join(package_id.version.to_string());
-            if register.get_package_version(&package_id).is_none() && !fs::exists(installed_directory).unwrap_or_exit(1) {
-                not_found::register_package_version(&package_id, register);
-            }
-
-            package_ids.push(package_id);
-            continue;
-        }
-
-        let installed_directory = config.prefix_directory.join("packages").join(&optional_id.name);
-        if register.get_package(&optional_id.name).is_none() && !fs::exists(installed_directory).unwrap_or_exit(1) {
-            not_found::register_package(&optional_id.name, register);
-        }
-
-        let package = register.get_package(&optional_id.name).unwrap();
-        package.versions.keys().for_each(|v| package_ids.push(PackageId::new(optional_id.name.clone(), v.clone())));
-    }
-
-    package_ids
 }
 
 /// Checks if a given list of `OptionalPackageId`s contains a `PackageId`.
