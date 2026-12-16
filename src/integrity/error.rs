@@ -20,9 +20,6 @@ use crate::{
 /// The errors that occur during verification.
 #[derive(Error, Debug)]
 pub enum VerifierError {
-    #[error("Cannot parse symlink name, because it doesn't end properly")]
-    InvalidSymlink,
-
     #[error("Cannot parse filename, because it contains invalid unicode")]
     InvalidUnicodeError,
 

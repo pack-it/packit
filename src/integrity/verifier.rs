@@ -84,38 +84,40 @@ impl Verifier {
         let packages = self.get_packages(&register)?;
 
         match check {
-            Check::PackitGroup => verifier_checks::general::check_packit_group(&config),
             Check::StrayDirectory => verifier_checks::general::check_stray_directories(&config),
-            Check::InvalidFiles => verifier_checks::general::check_invalid_files(&packages, &register, &config),
             Check::RegisterConsistency => verifier_checks::package::check_register_consistency(&register, &config),
-            Check::StorageConsistency => verifier_checks::package::check_storage_consistency(&packages, &config),
-            Check::LocalMetadataExistence => verifier_checks::package::check_local_metadata_existence(&packages, &config),
-            Check::DependencyTree => Ok(verifier_checks::package::check_dependency_tree(&packages, &register)),
-            Check::Alterations => verifier_checks::package::check_alterations(&packages, &register, &config),
-            Check::MissingDependencies => verifier_checks::package::check_missing_dependencies(&packages, &register, &config),
-            Check::InvalidDependencies => verifier_checks::package::check_invalid_dependencies(&packages, &register, &config),
-            Check::MissingDependents => Ok(verifier_checks::package::check_missing_dependents(&packages, &register)),
-            Check::InvalidDependents => Ok(verifier_checks::package::check_invalid_dependents(&packages, &register)),
-            Check::MissingDependencySymlinks => verifier_checks::package::check_missing_dir_dependencies(&packages, &register, &config),
+            Check::StorageConsistency => verifier_checks::package::check_storage_consistency(packages, &config),
+            Check::LocalMetadataExistence => verifier_checks::package::check_local_metadata_existence(packages, &config),
+            Check::ForbiddenLink => verifier_checks::package::check_forbidden_link(packages, &register, &config),
+            Check::MissingLink => verifier_checks::package::check_missing_link(packages, &register, &config),
             Check::InvalidActive => {
                 verifier_checks::package::check_invalid_active(&packages.iter().map(|p| p.name.clone()).collect(), &register, &config)
             },
-            Check::ForbiddenLink => verifier_checks::package::check_forbidden_link(&packages, &register, &config),
-            Check::MissingLink => verifier_checks::package::check_missing_link(&packages, &register, &config),
-            Check::Test => verifier_checks::package::check_test(&packages, &register, &config),
+            Check::MissingDependencies => verifier_checks::package::check_missing_dependencies(packages, &register, &config),
+            Check::InvalidDependencies => verifier_checks::package::check_invalid_dependencies(packages, &register, &config),
+            Check::MissingDependents => Ok(verifier_checks::package::check_missing_dependents(packages, &register)),
+            Check::InvalidDependents => Ok(verifier_checks::package::check_invalid_dependents(packages, &register)),
+            Check::DependencyTree => Ok(verifier_checks::package::check_dependency_tree(packages, &register)),
+            Check::MissingDependencySymlinks => verifier_checks::package::check_missing_dir_dependencies(packages, &register, &config),
+            Check::InvalidFiles => verifier_checks::general::check_invalid_files(packages, &register, &config),
+            Check::Alterations => verifier_checks::package::check_alterations(packages, &register, &config),
+            Check::Test => verifier_checks::package::check_test(packages, &register, &config),
+            Check::PackitGroup => verifier_checks::general::check_packit_group(&config),
 
-            _ => todo!("This check is not implemented"),
+            _ => Err(VerifierError::UnreachableError {
+                msg: "The given check has not been implemented".to_string(),
+            }),
         }
     }
 
     /// Fixes the given issue by executing the fix for that issue.
     pub fn fix(&mut self, issue: Issue) -> Result<()> {
         match &issue {
+            Issue::IncorrectPermissions(directories) => return repairer::initial::fix_unwritable_directories(directories),
             Issue::MissingConfig => return repairer::initial::fix_missing_config(),
             Issue::BrokenConfig => return repairer::initial::fix_broken_config(),
             Issue::MissingRegister => return repairer::initial::fix_missing_register(),
             Issue::BrokenRegister => return repairer::initial::fix_broken_register(),
-            Issue::IncorrectPermissions(directories) => return repairer::initial::fix_unwritable_directories(directories),
 
             _ => {},
         }
@@ -128,28 +130,31 @@ impl Verifier {
 
         match issue {
             Issue::StrayDirectories(strays) => repairer::general::fix_stray_directories(strays)?,
-            Issue::InvalidFiles(invalid) => repairer::general::fix_invalid_files(&invalid)?,
-            Issue::BrokenTree(missing) => repairer::package::fix_broken_tree(missing, &mut register, &config, &manager)?,
-            Issue::InconsistentStorage(missing) => repairer::package::fix_inconsistent_storage(missing, &mut register, &config, &manager)?,
             Issue::InconsistentRegister(missing) => {
                 repairer::package::fix_inconsistent_register(missing, &mut register, &config, &manager)?
             },
+            Issue::InconsistentStorage(missing) => repairer::package::fix_inconsistent_storage(missing, &mut register, &config, &manager)?,
             Issue::MissingLocalMetadata(missing) => {
                 repairer::package::fix_missing_local_metadata(missing, &mut register, &config, &manager)?
             },
+            Issue::MissingLinks(missing) => repairer::package::fix_missing_links(missing, &mut register, &config)?,
+            Issue::ForbiddenLink(forbidden) => repairer::package::fix_forbidden_link(forbidden, &mut register, &config)?,
+            Issue::InvalidActive(invalid) => repairer::package::fix_invalid_active(invalid, &mut register, &config)?,
             Issue::MissingDependencies(missing) => repairer::package::fix_missing_dependencies(missing, &mut register, &manager)?,
             Issue::InvalidDependencies(invalid) => repairer::package::fix_invalid_dependencies(invalid, &mut register)?,
             Issue::MissingDependents(missing) => repairer::package::fix_missing_dependents(missing, &mut register),
             Issue::InvalidDependents(invalid) => repairer::package::fix_invalid_dependents(invalid, &mut register),
+            Issue::BrokenTree(missing) => repairer::package::fix_broken_tree(missing, &mut register, &config, &manager)?,
             Issue::MissingDependencySymlinks(missing) => repairer::package::fix_missing_dir_dependencies(missing, &config)?,
-            Issue::InvalidActive(invalid) => repairer::package::fix_invalid_active(invalid, &mut register, &config)?,
-            Issue::ForbiddenLink(forbidden) => repairer::package::fix_forbidden_link(forbidden, &mut register, &config)?,
-            Issue::MissingLinks(missing) => repairer::package::fix_missing_links(missing, &mut register, &config)?,
-            Issue::FailedTest(failing) => repairer::package::try_reinstall(failing, &mut register, &manager, &config)?,
+            Issue::InvalidFiles(invalid) => repairer::general::fix_invalid_files(&invalid)?,
             Issue::AlteredPackage(altered) => repairer::package::try_reinstall(altered, &mut register, &manager, &config)?,
+            Issue::FailedTest(failing) => repairer::package::try_reinstall(failing, &mut register, &manager, &config)?,
             Issue::MissingPackitGroup => warning!("Fix not executed, because the issue fix is not yet implemented"),
 
-            _ => todo!(),
+            _ => {
+                let msg = "No fix has been implemented for this issue".to_string();
+                return Err(VerifierError::UnreachableError { msg });
+            },
         }
 
         // Save changes made to register

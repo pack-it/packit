@@ -66,7 +66,6 @@ pub fn is_package_symlinked(package_id: &PackageId, config: &Config) -> Result<b
 
 /// Checks if a symlink can be found for the given directory.
 /// Returns true if a symlink cannot be found, false otherwise.
-/// TODO: Write unit tests for this
 pub fn check_symlinks(directory: &Path, symlink_directory: &Path) -> Result<bool> {
     for file in fs::read_dir(directory).err_with_path("read", directory)? {
         let file = file.err_with_path("iterate", directory)?;

@@ -131,6 +131,7 @@ pub fn fix_inconsistent_register(
         // This will result in the first processed/fixed package to be active.
         let (active, symlinked) = match register.get_package(&package_id.name) {
             Some(package) if package.active_version != package_id.version => (false, false),
+            Some(package) => (true, package.symlinked),
 
             // If any of the operation fails the default is used (true, true)
             _ => determine_package_state(config, package_id).unwrap_or((true, true)),
@@ -171,14 +172,15 @@ pub fn fix_inconsistent_register(
 /// Tries to determine the active and symlinked state of the package.
 /// We try to read the active directory symlinks to determine if the package was active.
 /// We try to use the symlinks in the symlink directories to determine if the package was symlinked.
-fn determine_package_state(config: &Config, package_id: &PackageId) -> Result<(bool, bool)> {
+/// Returns `None` if errors occur.
+fn determine_package_state(config: &Config, package_id: &PackageId) -> Option<(bool, bool)> {
     let active_directory = config.prefix_directory.join("active");
 
     // Figure out the active version
     let active_link_path = active_directory.join(&package_id.name);
-    let active_target = fs::read_link(&active_link_path).err_with_path("read link", active_link_path)?;
-    let target_name = active_target.file_name().ok_or(VerifierError::InvalidSymlink)?;
-    let version = Version::from_str(target_name.to_str().ok_or(VerifierError::InvalidUnicodeError)?)?;
+    let active_target = fs::read_link(&active_link_path).ok()?;
+    let target_name = active_target.file_name()?;
+    let version = Version::from_str(target_name.to_str()?).ok()?;
 
     // Check if the package is the active package version
     let active = package_id.version == version;
@@ -189,7 +191,7 @@ fn determine_package_state(config: &Config, package_id: &PackageId) -> Result<(b
         false => utils::is_package_symlinked(package_id, config).unwrap_or(false),
     };
 
-    Ok((active, symlinked))
+    Some((active, symlinked))
 }
 
 /// Helper function to check if a prebuild was used to install the given package.

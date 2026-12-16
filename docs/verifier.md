@@ -5,6 +5,9 @@ This file explains how to use the verifier and documents the available checks.
 - [Usage](#usage)
 - [Checks and issues](#checks-and-issues)
 - [All checks](#all-checks)
+- [Implementation](#implementation)
+    - [General Setup](#general-setup)
+    - [Order](#order)
 
 ## Usage
 To use the verifier you can use `pit check`, this will return all the issues that the verifier can find.
@@ -23,11 +26,11 @@ Each check returns an issue which is then passed along to the repairer.
 
 The following categories of checks exist:
 - **Initial**: Checks critical features of Packit, happens before all other checks (Config.toml, permissions, etc)
-- **General**: Checks Packit, but doesn't need to know the installed packages
+- **General**: Checks Packit, but doesn't need the installed packages
 - **Package**: Does checks for the installed packages
 
 ## All checks
-This is a list of checks which are currently implemented in the verifier. With a type and a short explanation for each check. These checks are listed in their execution order. 
+This is a list of checks which are currently implemented in the verifier. With a type and a short explanation for each check. These checks are listed in their execution [order](#order). 
 
 | Check Type                | Type    | Short Explanation                                                               |
 | ------------------------- | ------- | ------------------------------------------------------------------------------- |
@@ -49,7 +52,7 @@ This is a list of checks which are currently implemented in the verifier. With a
 | InvalidDependents         | Package | Checks for invalid dependents of a package in the register. Where an invalid dependent is a package which doesn't exist or a package which doesn't have the given package as a dependency. |
 | DependencyTree            | Package | Checks if the dependency tree is broken based on the dependencies specified in the register. |
 | MissingDependencySymlinks | Package | Checks for missing or incorrect symlinks in the dependencies directory of a certain package. In this case incorrect means that the symlink points to the wrong destination. |
-| InvalidFiles              | General | Checks directories for invalid files (files which shouldn't be there).          |
+| InvalidFiles              | Package | Checks directories for invalid files (files which shouldn't be there).          |
 | Alterations               | Package | Checks for alterations in packages using a checksum which is compared to the checksum from the pre-build. |
 | Test                      | Package | Checks if the test from the repository metadata for a package works. Check is skipped when the `test_requirements` are not satisfied. |
 | PackitGroup               | General | Checks if the packit group exists if multiuser is enabled in the `Config.toml`. |
