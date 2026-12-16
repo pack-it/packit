@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-use std::{collections::HashSet, fs, path::Path};
+use std::{collections::HashSet, fs};
 
 use crate::{
     cli::display::{
@@ -8,14 +8,14 @@ use crate::{
     },
     config::{Config, Repository},
     installer::{
-        self, ScriptEnv, ScriptEnvError,
+        ScriptEnv, ScriptEnvError,
         scripts::{self, ScriptData, ScriptError},
         types::{Dependency, PackageId, PackageName},
     },
     integrity::{
         Issue,
         error::{Result, VerifierError},
-        utils::get_storage_packages,
+        utils::{self, get_storage_packages},
     },
     packager,
     platforms::Target,
@@ -297,47 +297,7 @@ fn check_missing_package_link(package_id: &PackageId, register: &PackageRegister
         return Ok(false);
     }
 
-    let package_path = config.prefix_directory.join("packages").join(&package_id.name).join(package_id.version.to_string());
-    for directory_name in installer::SYMLINK_DIRECTORIES {
-        let symlink_directory = config.prefix_directory.join(directory_name);
-        let directory = package_path.join(directory_name);
-
-        // Continue if the directory doesn't exist in the package
-        if !fs::exists(&directory).err_with_path("check existence of", &directory)? {
-            continue;
-        }
-
-        if check_symlinks(&directory, &symlink_directory)? {
-            return Ok(true);
-        }
-    }
-
-    Ok(false)
-}
-
-/// Checks if a symlink can be found for the given directory.
-/// Returns true if a symlink cannot be found, false otherwise.
-fn check_symlinks(directory: &Path, symlink_directory: &Path) -> Result<bool> {
-    for file in fs::read_dir(directory).err_with_path("read", directory)? {
-        let file = file.err_with_path("iterate", directory)?;
-        let file_path = file.path();
-
-        // Recurse
-        if file_path.is_dir() {
-            if check_symlinks(&file_path, &symlink_directory.join(file.file_name()))? {
-                return Ok(true);
-            }
-
-            continue;
-        }
-
-        // Read the symlink metadata to check if the symlink exists
-        if fs::symlink_metadata(symlink_directory.join(file.file_name())).is_err() {
-            return Ok(true);
-        }
-    }
-
-    Ok(false)
+    utils::is_package_symlinked(package_id, config)
 }
 
 /// Checks for the given packages if they have invalid dependents. Where an invalid dependent is a package which doesn't
@@ -449,6 +409,7 @@ fn missing_dependencies_impl(package: &InstalledPackageVersion, config: &Config)
         for dependency in &package.dependencies {
             if metadata_dependency.satisfied(&dependency.name, &dependency.version) {
                 satisfied = true;
+                break;
             }
         }
 

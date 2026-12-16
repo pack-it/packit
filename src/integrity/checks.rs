@@ -38,17 +38,18 @@ pub const INITIAL_CHECKS: [Check; 5] = [
 // The order in which checks should happen
 pub const CHECKS: [Check; 17] = [
     Check::StrayDirectory,
-    Check::RegisterConsistency, // Needs to happen before package checks, because the packages are retrieved from the register
-    Check::StorageConsistency,
+    Check::RegisterConsistency, // Before checks with packages, because the packages are retrieved from the register
+    Check::StorageConsistency,  // Before symlink checks, because a missing package would also trigger a missing symlink check
+    Check::LocalMetadataExistence,
+    // TODO: LocalMetadataCorrectness
     Check::ForbiddenLink,
     Check::MissingLink,
-    Check::LocalMetadataExistence,
-    Check::InvalidActive,
+    Check::InvalidActive, // TODO: Split into two parts (register part and storage part)
     Check::MissingDependencies,
     Check::InvalidDependencies,
     Check::MissingDependents,
     Check::InvalidDependents,
-    Check::DependencyTree,
+    Check::DependencyTree, // TODO: There either needs to be an extra like this for the dependents, or we combine all these dependency checks into one
     Check::MissingDependencySymlinks,
     Check::InvalidFiles,
     Check::Alterations,
