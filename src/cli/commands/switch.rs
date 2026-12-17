@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 use clap::Args;
 use colored::Colorize;
-use std::process::exit;
 
 use crate::{
     cli::{
         commands::HandleCommand,
-        display::{
-            logging::{error, warning},
-            not_found,
-            styled::Styled,
-        },
+        display::{logging::warning, styled::Styled},
     },
     config::Config,
     installer::{
@@ -42,10 +37,7 @@ impl HandleCommand for SwitchArgs {
         let mut register = PackageRegister::from(&register_path).unwrap_or_exit(1);
 
         // Get installed package
-        let package = match register.get_package(&self.package_name) {
-            Some(package) => package,
-            None => not_found::register_package(&self.package_name, &register),
-        };
+        let package = register.get_package(&self.package_name).unwrap_or_exit(1);
 
         // Check if the package version is already active
         if package.active_version == self.package_version {
@@ -54,15 +46,7 @@ impl HandleCommand for SwitchArgs {
         }
 
         // Get installed package version
-        let package_version = match package.get_package_version(&self.package_version) {
-            Some(package_version) => package_version,
-            None => {
-                let styled_package = format!("{}@{}", self.package_name, self.package_version).bold().blue();
-                error!(msg: "Package {styled_package} cannot be found");
-                not_found::register_version(&self.package_name, &register);
-                exit(1);
-            },
-        };
+        let package_version = package.get_package_version(&self.package_version).unwrap_or_exit(1);
 
         // Show warning if skip symlinking is specified, but package was symlinked before
         if self.skip_symlinking && package.symlinked {

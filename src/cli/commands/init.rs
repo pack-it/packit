@@ -174,7 +174,8 @@ impl HandleCommand for InitArgs {
         );
 
         // Get the installed package from the register
-        let Some(installed_package_version) = register.get_package_version_mut(&package_id) else {
+        // TODO
+        let Ok(installed_package_version) = register.get_package_version_mut(&package_id) else {
             error!(msg: "Packit cannot be initialized: newly created register does not contain the Packit version");
             exit(1);
         };

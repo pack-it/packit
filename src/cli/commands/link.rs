@@ -9,7 +9,7 @@ use crate::{
         commands::HandleCommand,
         display::{
             logging::warning,
-            not_found, standard_print,
+            standard_print,
             styled::{MapStyled, Styled},
         },
     },
@@ -44,10 +44,7 @@ impl HandleCommand for LinkArgs {
         let mut register = PackageRegister::from(&register_path).unwrap_or_exit(1);
 
         // Get installed package
-        let package = match register.get_package(&self.package_name) {
-            Some(package) => package,
-            None => not_found::register_package(&self.package_name, &register),
-        };
+        let package = register.get_package(&self.package_name).unwrap_or_exit(1);
 
         // Check if the package is already symlinked
         if !self.overwrite && package.symlinked {

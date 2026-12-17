@@ -88,12 +88,12 @@ impl<'a> Installer<'a> {
         let package_id = optional_id.versioned_or_cloned(version);
 
         // Check if this package version is already installed
-        if self.register.get_package_version(&package_id).is_some() {
+        if self.register.get_package_version(&package_id).is_ok() {
             return Err(InstallerError::AlreadyInstalledError { package_id });
         }
 
         // If the version isn't specified check if a package with this package name is already installed (otherwise a user can get two different version installed without knowing)
-        if optional_id.version.is_none() && self.register.get_package(&optional_id.name).is_some() {
+        if optional_id.version.is_none() && self.register.get_package(&optional_id.name).is_ok() {
             let question = format!(
                 "The package {} is already installed, but a newer version {} is available. Do you wish to install the latest version as well?",
                 optional_id.style(),
@@ -161,7 +161,7 @@ impl<'a> Installer<'a> {
         // Note that by way of construction of the tree iterating in reverse will always install bottom up
         for node in tree.get_nodes().iter().rev() {
             // Continue if the package has already been installed (maybe by another earlier node from another branch)
-            if self.register.get_package_version(node.get_package_id()).is_some() {
+            if self.register.get_package_version(node.get_package_id()).is_ok() {
                 continue;
             }
 
@@ -178,7 +178,7 @@ impl<'a> Installer<'a> {
 
             // Save the packages current state. When the state is `None` it means no other version of this package has been installed yet.
             // The state consists of symlink state and active version.
-            let state = self.register.get_package(&node.get_package_id().name).map(|p| (p.symlinked, p.active_version.clone()));
+            let state = self.register.get_package(&node.get_package_id().name).ok().map(|p| (p.symlinked, p.active_version.clone()));
 
             let dependencies = tree.get_children_ids_filtered(node, InstallLabel::is_dependency);
             let result = match node.get_label().get_type() {
@@ -211,7 +211,7 @@ impl<'a> Installer<'a> {
         let install_directory = self.config.prefix_directory.join("packages").join(&package_id.name).join(package_id.version.to_string());
 
         // Return early if the package has been installed by another node in the sequence (duplicates can exist)
-        if self.register.get_package_version(&package_id).is_some() {
+        if self.register.get_package_version(&package_id).is_ok() {
             return Ok(());
         }
 
@@ -258,23 +258,13 @@ impl<'a> Installer<'a> {
         // Set correct permissions for the installed package
         permissions::set_packit_permissions(&install_directory, self.config.multiuser, true)?;
 
-        // Refresh the local metadata for the new package
-        let current_revision = install_meta.version_metadata.get_revision_count();
-        let provider = self.repository_manager.get_metadata_provider(&install_meta.repository_id)?;
-        let local_metadata = LocalMetaHandler::new(&self.config.prefix_directory).get_package(&package_id);
-        let updated_metadata = local_metadata.refresh(provider, current_revision)?;
-
         self.execute_postinstall(&package_id, install_meta, &install_directory, &script_args)?;
 
         // Only run the test if the skip test option is false
         if !self.options.skip_test {
             let mut installed_dependencies = Vec::new();
             for dependency in &dependencies {
-                let Some(installed_package_version) = self.register.get_package_version(dependency) else {
-                    return Err(InstallerError::UnreachableError {
-                        msg: "Dependency package version cannot be found even though it was checked right before".to_string(),
-                    });
-                };
+                let installed_package_version = self.register.get_package_version(dependency)?;
                 installed_dependencies.push(installed_package_version);
             }
 
@@ -301,14 +291,13 @@ impl<'a> Installer<'a> {
             use_prebuild,
         );
 
-        let installed_package_version = match self.register.get_package_version_mut(&package_id) {
-            Some(installed_package_version) => installed_package_version,
-            None => {
-                return Err(InstallerError::UnreachableError {
-                    msg: "Package version cannot be found even though it was inserted right before".to_string(),
-                });
-            },
-        };
+        let installed_package_version = self.register.get_package_version_mut(&package_id)?;
+
+        // Refresh the local metadata for the new package
+        let current_revision = install_meta.version_metadata.get_revision_count();
+        let provider = self.repository_manager.get_metadata_provider(&install_meta.repository_id)?;
+        let local_metadata = LocalMetaHandler::new(&self.config.prefix_directory).get_package(&package_id);
+        let updated_metadata = local_metadata.refresh(provider, current_revision)?;
         installed_package_version.update_metadata_refresh(updated_metadata);
 
         self.register.save_to(&PackageRegister::get_path(&self.config.prefix_directory))?;
@@ -500,39 +489,38 @@ impl<'a> Installer<'a> {
         let mut should_set_active = true;
 
         // Check if we have a previous active install
-        if let Some(installed_package) = self.register.get_package(&package_id.name) {
-            if installed_package.versions.len() > 1 {
-                // Skip if skip active is specified in the install options
-                if self.options.skip_active {
-                    should_set_active = false;
-                }
+        let installed_package = self.register.get_package(&package_id.name)?;
+        if installed_package.versions.len() > 1 {
+            // Skip if skip active is specified in the install options
+            if self.options.skip_active {
+                should_set_active = false;
+            }
 
-                // Prompt user if the installed version is newer than the version currently installing
-                if should_set_active && installed_package.active_version > install_meta.version_metadata.version {
-                    let question = format!(
-                        "A newer version ({}) of this package is currently active, do you want to change the active version to the older version ({})?",
-                        installed_package.active_version.style(),
-                        install_meta.version_metadata.version.style()
-                    );
-                    should_set_active = ask_user(&question, QuestionResponse::No)?.is_yes();
-                }
+            // Prompt user if the installed version is newer than the version currently installing
+            if should_set_active && installed_package.active_version > install_meta.version_metadata.version {
+                let question = format!(
+                    "A newer version ({}) of this package is currently active, do you want to change the active version to the older version ({})?",
+                    installed_package.active_version.style(),
+                    install_meta.version_metadata.version.style()
+                );
+                should_set_active = ask_user(&question, QuestionResponse::No)?.is_yes();
+            }
 
-                // Prompt user if the installed version is not symlinked and we're not skipping symlinking
-                if should_set_active && !installed_package.symlinked && should_symlink {
-                    let question = format!(
-                        "The current active version of {} ({}) is not symlinked, do you want to proceed with symlinking the newly installed version",
-                        package_id.name.style(),
-                        installed_package.active_version.style()
-                    );
-                    should_symlink = ask_user(&question, QuestionResponse::No)?.is_yes();
-                }
+            // Prompt user if the installed version is not symlinked and we're not skipping symlinking
+            if should_set_active && !installed_package.symlinked && should_symlink {
+                let question = format!(
+                    "The current active version of {} ({}) is not symlinked, do you want to proceed with symlinking the newly installed version",
+                    package_id.name.style(),
+                    installed_package.active_version.style()
+                );
+                should_symlink = ask_user(&question, QuestionResponse::No)?.is_yes();
+            }
 
-                // Show warning if the not symlinking but package was previously symlinked
-                if should_set_active && installed_package.symlinked && !should_symlink {
-                    warning!(
-                        "The new active package version will not be symlinked, while the previously active version was symlinked. The package will not be automatically findable by your system anymore"
-                    );
-                }
+            // Show warning if the not symlinking but package was previously symlinked
+            if should_set_active && installed_package.symlinked && !should_symlink {
+                warning!(
+                    "The new active package version will not be symlinked, while the previously active version was symlinked. The package will not be automatically findable by your system anymore"
+                );
             }
         }
 
@@ -640,12 +628,15 @@ impl<'a> Installer<'a> {
         }
 
         // Try to run the uninstall script (don't return if it fails)
-        if let Some(package_version) = self.register.get_package_version(package_id) {
+        // TODO: Look how to do this without doing fuzzy search
+        if let Ok(package_version) = self.register.get_package_version(package_id) {
             _ = self.run_uninstall_script(package_id, &package_version.install_path);
         }
 
         // Remove from register
-        self.register.remove_package_version(package_id);
+        if let Err(e) = self.register.remove_package_version(package_id) {
+            debug!(err: e, "Rollback did not remove the package version");
+        }
         self.register.save_to(&PackageRegister::get_path(&self.config.prefix_directory))?;
 
         let mut directory = self.config.prefix_directory.join("packages").join(&package_id.name);
@@ -687,7 +678,8 @@ impl<'a> Installer<'a> {
 
         // Return early if the package doesn't exist (removed in earlier iteration) or if it's a dependency
         let optional_id = &OptionalPackageId::from(node.get_package_id().clone());
-        if self.register.get_package_version(node.get_package_id()).is_none() || self.register.is_dependency(optional_id) {
+        // TODO: Create an package_version_exist (so the fuzzy search is not done every time)
+        if self.register.get_package_version(node.get_package_id()).is_err() || self.register.is_dependency(optional_id) {
             return Ok(Vec::new());
         }
 
@@ -718,6 +710,7 @@ impl<'a> Installer<'a> {
         }
 
         // Check if the current package to delete is a dependency, if so, give dependency error
+        // TODO: Maybe we should be more specific here (a user could have self installed and installed as dependency, might be confusing)
         if self.register.is_dependency(optional_id) {
             return Err(InstallerError::DependencyError {
                 package_name: optional_id.name.clone(),
@@ -741,12 +734,8 @@ impl<'a> Installer<'a> {
     /// which as its name suggests should be unreachable.
     fn uninstall_single(&mut self, package_id: PackageId) -> Result<Vec<PackageId>> {
         // Return an existError if the package to uninstall doesn't exist
-        if self.register.get_package_version(&package_id).is_none() {
-            return Err(InstallerError::PackageNotFound {
-                package_name: package_id.name,
-                version: Some(package_id.version),
-            });
-        }
+        let installed_package = self.register.get_package(&package_id.name)?;
+        let installed_package_version = installed_package.get_package_version(&package_id.version)?;
 
         // Remove entire package directory if there is only one version, otherwise only remove the package version directory
         let installed_versions = self.register.get_all_package_versions(&package_id.name).len();
@@ -758,25 +747,6 @@ impl<'a> Installer<'a> {
         let local_metadata_path = match installed_versions {
             1 => self.config.prefix_directory.join("metadata").join(&package_id.name),
             _ => self.config.prefix_directory.join("metadata").join(&package_id.name).join(package_id.version.to_string()),
-        };
-
-        let installed_package = match self.register.get_package(&package_id.name) {
-            Some(package) => package,
-            None => {
-                return Err(InstallerError::UnreachableError {
-                    msg: "Package cannot be found even though it was found before".to_string(),
-                });
-            },
-        };
-
-        // Get installed package version
-        let installed_package_version = match installed_package.get_package_version(&package_id.version) {
-            Some(installed_package_version) => installed_package_version,
-            None => {
-                return Err(InstallerError::UnreachableError {
-                    msg: "Package version cannot be found even though it was found before".to_string(),
-                });
-            },
         };
 
         // These values are cloned, so we can remove the package from the register first
@@ -802,7 +772,8 @@ impl<'a> Installer<'a> {
 
         // Remove package from the register first, so the register has the correct state
         debug!("Removing {} from the package register", package_id.style());
-        self.register.remove_package_version(&package_id);
+        // TODO: Unexpected
+        self.register.remove_package_version(&package_id)?;
         self.register.save_to(&PackageRegister::get_path(&self.config.prefix_directory))?;
 
         // Check if the package is the active version and symlinked
@@ -843,15 +814,7 @@ impl<'a> Installer<'a> {
             });
         }
 
-        let installed_package = match self.register.get_package(package_name) {
-            Some(package) => package,
-            None => {
-                return Err(InstallerError::PackageNotFound {
-                    package_name: package_name.clone(),
-                    version: None,
-                });
-            },
-        };
+        let installed_package = self.register.get_package(package_name)?;
 
         // Path to the package directory
         let directory = self.config.prefix_directory.join("packages").join(package_name);
@@ -869,7 +832,8 @@ impl<'a> Installer<'a> {
 
         // Delete the installed package from the register first, so the register has the correct state
         debug!("Removing {} from the package register", package_name.style());
-        self.register.remove_package(package_name);
+        // TODO: Unexpected
+        self.register.remove_package(package_name)?;
         self.register.save_to(&PackageRegister::get_path(&self.config.prefix_directory))?;
 
         // Remove symlinks if the package was symlinked (this includes the active symlink)
@@ -957,7 +921,7 @@ impl<'a> Installer<'a> {
     /// Returns an `InstallerError::VersionTooLowError` if the old version is newer then the given new version.
     pub fn update(&mut self, optional_id: &OptionalPackageId, new_version: &Version) -> Result<Option<PackageId>> {
         // Check if the new version of the package already exists
-        if self.register.get_package_version(&PackageId::new(optional_id.name.clone(), new_version.clone())).is_some() {
+        if self.register.get_package_version(&PackageId::new(optional_id.name.clone(), new_version.clone())).is_ok() {
             return Ok(None);
         }
 
@@ -1049,13 +1013,11 @@ impl<'a> Installer<'a> {
     fn get_specific_package_update(&self, optional_id: &OptionalPackageId) -> Result<&InstalledPackageVersion> {
         // Use the specified version if it exists
         if let Some(package_id) = optional_id.versioned() {
-            return self.register.get_package_version(&package_id).ok_or(InstallerError::PackageNotFound {
-                package_name: package_id.name,
-                version: Some(package_id.version),
-            });
+            return Ok(self.register.get_package_version(&package_id)?);
         }
 
         // Get installed versions
+        // TODO (package not found, maybe create method for this in register)
         let installed_versions = self.register.get_all_package_versions(&optional_id.name);
         let latest_installed_version = match installed_versions.iter().max_by_key(|p| &p.package_id.version) {
             Some(latest) => latest,

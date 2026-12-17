@@ -14,7 +14,7 @@ use crate::{
     },
     integrity::{
         Issue,
-        error::{Result, VerifierError},
+        error::Result,
         utils::{self, get_storage_packages},
     },
     packager,
@@ -52,13 +52,8 @@ pub fn check_alterations(packages: &Vec<PackageId>, register: &PackageRegister, 
 /// Returns true if the package was altered, false if not.
 fn check_package_alterations(package_id: &PackageId, register: &PackageRegister, config: &Config) -> Result<bool> {
     // Get the installed package from the register
-    let Some(package_version) = register.get_package_version(package_id) else {
-        warning!(
-            "Cannot retrieve package {} from register for package alterations check, skipping check",
-            package_id.style()
-        );
-        return Ok(false);
-    };
+    // TODO: Unexpected
+    let package_version = register.get_package_version(package_id)?;
 
     // Skip check if package was not installed from a prebuild
     if package_version.prebuilds_repository_url.is_none() {
@@ -154,7 +149,7 @@ pub fn check_register_consistency(register: &PackageRegister, config: &Config) -
     let mut missing = HashSet::new();
     for package_id in storage_packages {
         // Check if the package version also exists in the register, if not add it to missing
-        if register.get_package_version(&package_id).is_none() {
+        if register.get_package_version(&package_id).is_err() {
             missing.insert(package_id);
         }
     }
@@ -211,9 +206,8 @@ pub fn check_invalid_active(packages: &HashSet<PackageName>, register: &PackageR
 ///     - if the package version doesn't exist
 ///     - if the version specified in the register doesn't match the linked version
 fn check_invalid_package_active(package_name: &PackageName, register: &PackageRegister, config: &Config) -> Result<Option<PackageName>> {
-    let Some(package) = register.get_package(package_name) else {
-        return Ok(None);
-    };
+    // TODO: Unexpected
+    let package = register.get_package(package_name)?;
 
     let active_directory = config.prefix_directory.join("active").join(package_name);
     if !fs::exists(&active_directory).err_with_path("check existence of", &active_directory)? {
@@ -257,9 +251,8 @@ fn check_forbidden_package_link(package_id: &PackageId, register: &PackageRegist
         return Ok(None);
     }
 
-    let Some(package) = register.get_package(&package_id.name) else {
-        return Ok(None);
-    };
+    // TODO: Unexpected
+    let package = register.get_package(&package_id.name)?;
 
     if !package.symlinked {
         return Ok(None);
@@ -289,9 +282,8 @@ pub fn check_missing_link(packages: &Vec<PackageId>, register: &PackageRegister,
 /// Returns false if the given package is not the active package or if the package shouldn't be symlinked.
 /// Returns true if symlinks are missing, false otherwise.
 fn check_missing_package_link(package_id: &PackageId, register: &PackageRegister, config: &Config) -> Result<bool> {
-    let Some(package) = register.get_package(&package_id.name) else {
-        return Ok(false);
-    };
+    // TODO: Unexpected
+    let package = register.get_package(&package_id.name)?;
 
     // Return early if the package is not the active version or if the packages shouldn't be symlinked
     if package.active_version != package_id.version || !package.symlinked {
@@ -304,61 +296,60 @@ fn check_missing_package_link(package_id: &PackageId, register: &PackageRegister
 /// Checks for the given packages if they have invalid dependents. Where an invalid dependent is a package which doesn't
 /// exist or a package which doesn't have the given package as a dependency.
 /// Returns a `Vec<(PackageId, PackageId)>`, with format `<child> : <dependent>`.
-pub fn check_invalid_dependents(packages: &Vec<PackageId>, register: &PackageRegister) -> Option<Issue> {
+pub fn check_invalid_dependents(packages: &Vec<PackageId>, register: &PackageRegister) -> Result<Option<Issue>> {
     let mut invalid_dependents = Vec::new();
     for package_id in packages {
-        invalid_dependents.extend(check_invalid_package_dependents(package_id, register));
+        invalid_dependents.extend(check_invalid_package_dependents(package_id, register)?);
     }
 
     if invalid_dependents.is_empty() {
-        return None;
+        return Ok(None);
     }
 
-    Some(Issue::InvalidDependents(invalid_dependents))
+    Ok(Some(Issue::InvalidDependents(invalid_dependents)))
 }
 
 /// Checks if a given package has invalid dependents. Where an invalid dependent is a package which doesn't
 /// exist or a package which doesn't have the given package as a dependency.
 /// Returns a `Vec<(PackageId, PackageId)>`, with format `<child> : <dependent>`.
-fn check_invalid_package_dependents(package_id: &PackageId, register: &PackageRegister) -> Vec<(PackageId, PackageId)> {
+fn check_invalid_package_dependents(package_id: &PackageId, register: &PackageRegister) -> Result<Vec<(PackageId, PackageId)>> {
+    // TODO: Unexpected
+    let package_version = register.get_package_version(package_id)?;
     let mut invalid_dependents = Vec::new();
-    let Some(package_version) = register.get_package_version(package_id) else {
-        return invalid_dependents;
-    };
 
     for dependent in &package_version.dependents {
+        // TODO: Error fuzzy
         match register.get_package_version(dependent) {
-            Some(package) if !package.dependencies.contains(package_id) => {
+            Ok(package) if !package.dependencies.contains(package_id) => {
                 invalid_dependents.push((package_id.clone(), dependent.clone()));
             },
-            Some(_) => {},
-            None => invalid_dependents.push((package_id.clone(), dependent.clone())),
+            Ok(_) => {},
+            Err(_) => invalid_dependents.push((package_id.clone(), dependent.clone())),
         }
     }
 
-    invalid_dependents
+    Ok(invalid_dependents)
 }
 
 /// Checks for the given packages if they miss any of their dependents.
-pub fn check_missing_dependents(packages: &Vec<PackageId>, register: &PackageRegister) -> Option<Issue> {
+pub fn check_missing_dependents(packages: &Vec<PackageId>, register: &PackageRegister) -> Result<Option<Issue>> {
     let mut missing_dependents = Vec::new();
     for package_id in packages {
-        missing_dependents.extend(check_missing_package_dependents(package_id, register));
+        missing_dependents.extend(check_missing_package_dependents(package_id, register)?);
     }
 
     if missing_dependents.is_empty() {
-        return None;
+        return Ok(None);
     }
 
-    Some(Issue::MissingDependents(missing_dependents))
+    Ok(Some(Issue::MissingDependents(missing_dependents)))
 }
 
 /// Check for the given package if its dependencies have it as a dependent.
-fn check_missing_package_dependents(package_id: &PackageId, register: &PackageRegister) -> Vec<(PackageId, PackageId)> {
+fn check_missing_package_dependents(package_id: &PackageId, register: &PackageRegister) -> Result<Vec<(PackageId, PackageId)>> {
+    // TODO: Unexpected
+    let package_version = register.get_package_version(package_id)?;
     let mut missing_dependents = Vec::new();
-    let Some(package_version) = register.get_package_version(package_id) else {
-        return Vec::new();
-    };
 
     for package in register.iterate_all() {
         // Make sure not to check itself
@@ -372,7 +363,7 @@ fn check_missing_package_dependents(package_id: &PackageId, register: &PackageRe
         }
     }
 
-    missing_dependents
+    Ok(missing_dependents)
 }
 
 /// Checks for missing dependencies in the given packages.
@@ -380,10 +371,8 @@ fn check_missing_package_dependents(package_id: &PackageId, register: &PackageRe
 pub fn check_missing_dependencies(packages: &Vec<PackageId>, register: &PackageRegister, config: &Config) -> Result<Option<Issue>> {
     let mut missing = Vec::new();
     for package_id in packages {
-        let Some(package) = register.get_package_version(package_id) else {
-            continue;
-        };
-
+        // TODO: Unexpected
+        let package = register.get_package_version(package_id)?;
         missing.extend(missing_dependencies_impl(package, config)?);
     }
 
@@ -427,10 +416,8 @@ fn missing_dependencies_impl(package: &InstalledPackageVersion, config: &Config)
 pub fn check_invalid_dependencies(packages: &Vec<PackageId>, register: &PackageRegister, config: &Config) -> Result<Option<Issue>> {
     let mut invalid = Vec::new();
     for package_id in packages {
-        let Some(package) = register.get_package_version(package_id) else {
-            continue;
-        };
-
+        // TODO: Unexpected
+        let package = register.get_package_version(package_id)?;
         invalid.extend(invalid_dependencies_impl(package, config)?);
     }
 
@@ -492,12 +479,10 @@ fn check_missing_package_dir_dependencies(
     register: &PackageRegister,
     config: &Config,
 ) -> Result<Vec<(PackageId, PackageId)>> {
-    let mut missing = Vec::new();
-
     // If the package cannot be found we can't check dir dependencies issues
-    let Some(package_version) = register.get_package_version(package_id) else {
-        return Ok(missing);
-    };
+    // TODO: Unexpected
+    let package_version = register.get_package_version(package_id)?;
+    let mut missing = Vec::new();
 
     // Check if the dependencies are also present in the dependencies directory
     let dependencies_dir = config.prefix_directory.join("dependencies").join(package_id.to_string());
@@ -516,42 +501,37 @@ fn check_missing_package_dir_dependencies(
 
 /// Checks the completeness of the dependency trees from the given packages.
 /// Returns an `Issue::BrokenTree` or `None` if there are no packages missing from the dependency trees.
-pub fn check_dependency_tree(packages: &Vec<PackageId>, register: &PackageRegister) -> Option<Issue> {
+pub fn check_dependency_tree(packages: &Vec<PackageId>, register: &PackageRegister) -> Result<Option<Issue>> {
     let mut missing = Vec::new();
     for package_id in packages {
-        missing.extend(check_package_dependency_tree(package_id, register));
+        missing.extend(check_package_dependency_tree(package_id, register)?);
     }
 
     if missing.is_empty() {
-        return None;
+        return Ok(None);
     }
 
-    Some(Issue::BrokenTree(missing))
+    Ok(Some(Issue::BrokenTree(missing)))
 }
 
 /// Checks the completeness of the dependency tree from a specific package.
 /// Returns a list of missing packages, can be empty if there are no packages missing from the tree.
-fn check_package_dependency_tree(package_id: &PackageId, register: &PackageRegister) -> Vec<(PackageId, PackageId)> {
-    let package = match register.get_package_version(package_id) {
-        Some(package) => package,
-        None => {
-            debug!("Parent node {} doesn't exist, while checking dependency tree", package_id.style());
-            return Vec::new();
-        },
-    };
+fn check_package_dependency_tree(package_id: &PackageId, register: &PackageRegister) -> Result<Vec<(PackageId, PackageId)>> {
+    // TODO: Unexpected
+    let package = register.get_package_version(package_id)?;
 
     let mut missing = Vec::new();
     for dependency in &package.dependencies {
-        if register.get_package_version(dependency).is_none() {
+        if register.get_package_version(dependency).is_err() {
             missing.push((package_id.clone(), dependency.clone()));
             continue;
         }
 
         // Recursively check if all the dependencies are installed
-        missing.extend(check_package_dependency_tree(dependency, register));
+        missing.extend(check_package_dependency_tree(dependency, register)?);
     }
 
-    missing
+    Ok(missing)
 }
 
 /// Checks if the tests for the given packages work.
@@ -602,11 +582,8 @@ fn check_package_test(package_id: &PackageId, register: &PackageRegister, config
     // Get installed dependencies
     let mut installed_dependencies = Vec::new();
     for dependency in &package_version.dependencies {
-        let Some(installed_package_version) = register.get_package_version(dependency) else {
-            return Err(VerifierError::UnreachableError {
-                msg: "Package version cannot be found even though it was inserted right before".to_string(),
-            });
-        };
+        // TODO: Unexpected
+        let installed_package_version = register.get_package_version(dependency)?;
         installed_dependencies.push(installed_package_version);
     }
 

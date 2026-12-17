@@ -2,7 +2,6 @@
 use std::{fs, iter, path::Path};
 
 use crate::{
-    cli::display::{logging::warning, styled::Styled},
     config::Config,
     installer::{
         error::{InstallerError, Result},
@@ -48,13 +47,8 @@ impl<'a> Symlinker<'a> {
     /// Could return an `InstallerError::PackageNotFound`, a `RegisterError` or an IO error.
     pub fn set_active(&self, register: &mut PackageRegister, package_id: &PackageId, should_symlink: bool) -> Result<()> {
         // Get package to set to active
-        let package_version = match register.get_package_version(package_id) {
-            Some(package) => package,
-            None => {
-                warning!("Cannot get installed package from register... Please check installation with 'pit list'");
-                return Ok(());
-            },
-        };
+        // TODO: This would be an unexpected error (Also all the places that previously had unreachable error)
+        let package_version = register.get_package_version(package_id)?;
 
         let global_active_path = Path::new(&self.config.prefix_directory).join("active");
         let active_path = global_active_path.join(&package_version.package_id.name);
@@ -78,18 +72,9 @@ impl<'a> Symlinker<'a> {
         }
 
         // Updates the active version and sets its symlinked state
-        match register.get_package_mut(&package_id.name) {
-            Some(package) => {
-                package.active_version = package_id.version.clone();
-                package.symlinked = should_symlink;
-            },
-            None => {
-                return Err(InstallerError::PackageNotFound {
-                    package_name: package_id.name.clone(),
-                    version: None,
-                });
-            },
-        }
+        let package = register.get_package_mut(&package_id.name)?;
+        package.active_version = package_id.version.clone();
+        package.symlinked = should_symlink;
 
         // Save package storage
         register.save_to(&PackageRegister::get_path(&self.config.prefix_directory))?;
@@ -100,10 +85,7 @@ impl<'a> Symlinker<'a> {
     /// Unlinks a package based on a given package name.
     /// Could return an `InstallerError::PackageNotFound`, a `RegisterError` or an IO error.
     pub fn unlink_package(&self, register: &mut PackageRegister, package_name: &PackageName) -> Result<()> {
-        let package = register.get_package(package_name).ok_or(InstallerError::PackageNotFound {
-            package_name: package_name.clone(),
-            version: None,
-        })?;
+        let package = register.get_package(package_name)?;
 
         // Check if the package is already symlinked
         if !package.symlinked {
@@ -111,24 +93,11 @@ impl<'a> Symlinker<'a> {
         }
 
         // Get active package version
-        let package_version = package.get_package_version(&package.active_version).ok_or(InstallerError::PackageNotFound {
-            package_name: package_name.clone(),
-            version: Some(package.active_version.clone()),
-        })?;
-
+        let package_version = package.get_package_version(&package.active_version)?;
         self.remove_package_symlinks(&package_version.install_path)?;
 
         // Update symlinked state in package register
-        match register.get_package_mut(package_name) {
-            Some(package) => package.symlinked = false,
-            None => {
-                warning!("Cannot get installed package after changing symlinks, please try running pit fix to fix your installation");
-                return Err(InstallerError::PackageNotFound {
-                    package_name: package_name.clone(),
-                    version: None,
-                });
-            },
-        };
+        register.get_package_mut(package_name)?.symlinked = false;
 
         // Save package register
         register.save_to(&PackageRegister::get_path(&self.config.prefix_directory))?;
@@ -161,62 +130,27 @@ impl<'a> Symlinker<'a> {
         dependency: &PackageId,
         new_version: Version,
     ) -> Result<()> {
-        // Get new dependency from register
+        // Add dependent to new dependency
         let new_dependency = PackageId::new(dependency.name.clone(), new_version);
-        let new_dependency_install_path = match register.get_package_version(&new_dependency) {
-            Some(package) => package.install_path.clone(),
-            None => {
-                return Err(InstallerError::PackageNotFound {
-                    package_name: new_dependency.name,
-                    version: Some(new_dependency.version),
-                });
-            },
-        };
+        let new_dependency_package = register.get_package_version_mut(&new_dependency)?;
+        new_dependency_package.dependents.insert(package_id.clone());
+        let new_dependency_install_path = new_dependency_package.install_path.clone();
 
         // Remove dependent from old dependency
-        match register.get_package_version_mut(dependency) {
-            Some(package) => package.dependents.remove(package_id),
-            None => {
-                return Err(InstallerError::PackageNotFound {
-                    package_name: new_dependency.name,
-                    version: Some(new_dependency.version),
-                });
-            },
-        };
-
-        // Add dependent to new dependency
-        match register.get_package_version_mut(&new_dependency) {
-            Some(package) => package.dependents.insert(package_id.clone()),
-            None => {
-                return Err(InstallerError::UnreachableError {
-                    msg: format!(
-                        "previously retrieved package {} cannot be found anymore in register",
-                        new_dependency.style()
-                    ),
-                });
-            },
-        };
+        let old_dependency = register.get_package_version_mut(dependency)?;
+        old_dependency.dependents.remove(package_id);
 
         // Change dependency in register
-        match register.get_package_version_mut(package_id) {
-            Some(package) => {
-                // Check if the package was a dependency
-                if !package.dependencies.remove(dependency) {
-                    return Err(InstallerError::NotADependency {
-                        package_id: package_id.clone(),
-                        dependency: dependency.clone(),
-                    });
-                }
-
-                package.dependencies.insert(new_dependency);
-            },
-            None => {
-                return Err(InstallerError::PackageNotFound {
-                    package_name: package_id.name.clone(),
-                    version: Some(package_id.version.clone()),
-                });
-            },
+        let package = register.get_package_version_mut(package_id)?;
+        // Check if the package was a dependency
+        if !package.dependencies.remove(dependency) {
+            return Err(InstallerError::NotADependency {
+                package_id: package_id.clone(),
+                dependency: dependency.clone(),
+            });
         }
+
+        package.dependencies.insert(new_dependency);
 
         // Switch symlink to link to new version
         let link_path = self.config.prefix_directory.join("dependencies").join(package_id.to_string()).join(&dependency.name);

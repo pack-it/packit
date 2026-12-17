@@ -21,7 +21,6 @@ use crate::{
     },
     platforms::Target,
     register::{
-        error::RegisterError,
         metadata::{LocalMetaHandler, error::LocalMetadataError},
         package_register::PackageRegister,
     },
@@ -106,11 +105,11 @@ impl HandleCommand for UpdateArgs {
         // Update all given packages
         let mut found_error = false;
         for optional_id in optional_ids {
+            // Make sure that the package exists
+            // TODO: Should we maybe not handle these things in the commands?
             match optional_id.versioned() {
-                Some(package_id) if register.get_package_version(&package_id).is_some() => {},
-                Some(package_id) => not_found::register_package_version(&package_id, &register),
-                None if register.get_package(&optional_id.name).is_some() => {},
-                None => not_found::register_package(&optional_id.name, &register),
+                Some(package_id) => _ = register.get_package_version(&package_id).unwrap_or_exit(1),
+                None => _ = register.get_package(&optional_id.name).unwrap_or_exit(1),
             }
 
             let (repository_id, package_meta) = manager.read_package(&optional_id.name).unwrap_or_exit(1);
@@ -210,25 +209,12 @@ impl UpdateArgs {
                 error!(msg: "No packages specified to refresh");
                 exit(1);
             },
-            false => match register.expand_optional_ids(&self.packages) {
-                Ok(package_ids) => package_ids,
-                Err(RegisterError::PackageIdNotFound(package_id)) => not_found::register_package_version(&package_id, register),
-                Err(RegisterError::PackageNameNotFound(package_name)) => not_found::register_package(&package_name, register),
-                Err(e) => {
-                    error!(e, "An unexpected error occurred during the expansion of the given optional ids");
-                    exit(1);
-                },
-            },
+            false => register.expand_optional_ids(&self.packages).unwrap_or_exit(1),
         };
 
         let mut found_error = false;
         for package_id in packages {
-            let Some(package_version) = register.get_package_version_mut(&package_id) else {
-                error!(msg: "Expected package version {} to exist", package_id.style());
-
-                // Exit because we encountered an unexpected error.
-                exit(1);
-            };
+            let package_version = register.get_package_version_mut(&package_id).unwrap_or_exit(1);
 
             // Create repository provider for package
             let repository = Repository::new(
