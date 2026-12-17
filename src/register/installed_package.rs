@@ -3,12 +3,20 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{installer::types::Version, register::installed_package_version::InstalledPackageVersion};
+use crate::{
+    installer::types::{PackageName, Version},
+    register::{
+        error::{RegisterError, Result},
+        installed_package_version::InstalledPackageVersion,
+    },
+};
 
 /// Represents a package that is installed on the system, holding package specific info
 /// and a mapping from the installed versions to package versions.
 #[derive(Deserialize, Serialize, Debug)]
 pub struct InstalledPackage {
+    pub name: PackageName,
+
     #[serde(flatten)]
     pub versions: HashMap<Version, InstalledPackageVersion>,
     pub symlinked: bool,
@@ -28,8 +36,10 @@ impl InstalledPackage {
         package_description: String,
         package_homepage: Option<String>,
     ) -> Self {
+        let name = package_version.package_id.name.clone();
         let version = package_version.package_id.version.clone();
         Self {
+            name,
             versions: HashMap::from([(version.clone(), package_version)]),
             symlinked,
             active_version: version,
@@ -40,14 +50,27 @@ impl InstalledPackage {
 
     /// Gets a package version if it exists.
     /// Returns a reference to the package version or `None` of the package is not installed.
-    pub fn get_package_version(&self, version: &Version) -> Option<&InstalledPackageVersion> {
-        self.versions.get(version)
+    pub fn get_package_version(&self, version: &Version) -> Result<&InstalledPackageVersion> {
+        self.versions.get(version).ok_or(RegisterError::VersionNotFound {
+            name: self.name.clone(),
+            version: version.clone(),
+            alternatives: self.versions.keys().cloned().collect(),
+        })
     }
 
     /// Gets a package version if it exists.
     /// Returns a mutable reference to the package version or `None` of the package is not installed.
-    pub fn get_package_version_mut(&mut self, version: &Version) -> Option<&mut InstalledPackageVersion> {
-        self.versions.get_mut(version)
+    /// TODO: Fix borrowing issues
+    pub fn get_package_version_mut(&mut self, version: &Version) -> Result<&mut InstalledPackageVersion> {
+        if !self.versions.contains_key(version) {
+            return Err(RegisterError::VersionNotFound {
+                name: self.name.clone(),
+                version: version.clone(),
+                alternatives: self.versions.keys().cloned().collect(),
+            });
+        }
+
+        Ok(self.versions.get_mut(version).expect("Expected the version to exist"))
     }
 
     /// Gets references to all the package versions of the current package (cannot be empty).

@@ -3,10 +3,7 @@ use clap::Args;
 use colored::Colorize;
 
 use crate::{
-    cli::{
-        commands::HandleCommand,
-        display::{not_found, styled::Styled},
-    },
+    cli::{commands::HandleCommand, display::styled::Styled},
     config::Config,
     installer::{Symlinker, types::PackageName},
     register::package_register::PackageRegister,
@@ -27,10 +24,7 @@ impl HandleCommand for UnlinkArgs {
         let mut register = PackageRegister::from(&register_path).unwrap_or_exit(1);
 
         // Get installed package
-        let package = match register.get_package(&self.package_name) {
-            Some(package) => package,
-            None => not_found::register_package(&self.package_name, &register),
-        };
+        let package = register.get_package(&self.package_name).unwrap_or_exit(1);
 
         // Check if the package is already symlinked
         if !package.symlinked {

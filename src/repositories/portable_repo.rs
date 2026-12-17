@@ -114,7 +114,7 @@ impl<'a> PortableRepoCreator<'a> {
                 let found_prebuild = self.is_prebuild_available(&repository_id, &package_id, package_version.get_revision_count())?;
 
                 // Check if prebuild is downloadable, or if package is installed
-                if !found_prebuild && (self.target != Target::current() || self.register.get_package_version(&package_id).is_none()) {
+                if !found_prebuild && (self.target != Target::current() || self.register.get_package_version(&package_id).is_ok()) {
                     return Err(PortableRepoError::PrebuildNotFound { package_id });
                 }
             }

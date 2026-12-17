@@ -6,7 +6,7 @@ use std::{collections::VecDeque, process::exit};
 use crate::{
     cli::{
         commands::HandleCommand,
-        display::{logging::error, not_found, standard_print, styled::Styled},
+        display::{logging::error, standard_print, styled::Styled},
         parameter_checks,
     },
     config::Config,
@@ -124,17 +124,11 @@ impl UninstallArgs {
     /// It also checks if the packages exists.
     fn get_dependents(&self, register: &PackageRegister, optional_id: &OptionalPackageId) -> Vec<PackageId> {
         let Some(package_id) = optional_id.versioned() else {
-            if let Some(package) = register.get_package(&optional_id.name) {
-                return package.get_versions().iter().flat_map(|p| p.dependents.iter().cloned()).collect();
-            }
-
-            not_found::register_package(&optional_id.name, register)
+            let package = register.get_package(&optional_id.name).unwrap_or_exit(1);
+            return package.get_versions().iter().flat_map(|p| p.dependents.iter().cloned()).collect();
         };
 
-        if let Some(package_version) = register.get_package_version(&package_id) {
-            return package_version.dependents.iter().cloned().collect();
-        }
-
-        not_found::register_package_version(&package_id, register)
+        let package_version = register.get_package_version(&package_id).unwrap_or_exit(1);
+        package_version.dependents.iter().cloned().collect()
     }
 }

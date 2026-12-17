@@ -38,10 +38,7 @@ impl HandleCommand for SwitchDependencyArgs {
         let mut register = PackageRegister::from(&register_path).unwrap_or_exit(1);
 
         // Get installed package
-        let package = match register.get_package_version(&self.package) {
-            Some(package) => package,
-            None => not_found::register_package_version(&self.package, &register),
-        };
+        let package = register.get_package_version(&self.package).unwrap_or_exit(1);
 
         // Check if dependency exists
         let current_version = package.dependencies.iter().find(|x| x.name == self.dependency_name);
@@ -76,9 +73,10 @@ impl HandleCommand for SwitchDependencyArgs {
         }
 
         // Get dependency
+        // TODO
         let dependency = match register.get_package(&self.dependency_name) {
-            Some(package) => package,
-            None => {
+            Ok(package) => package,
+            Err(_) => {
                 error!(msg: "Dependency {} is not installed, this is unexpected behaviour", self.dependency_name.style());
                 exit(1)
             },

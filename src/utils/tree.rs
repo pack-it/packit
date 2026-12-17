@@ -6,7 +6,11 @@ use std::{
 
 use thiserror::Error;
 
-use crate::{cli::display::styled::Styled, installer::types::PackageId, register::package_register::PackageRegister};
+use crate::{
+    cli::display::styled::Styled,
+    installer::types::PackageId,
+    register::{error::RegisterError, package_register::PackageRegister},
+};
 
 // Static string prefixes for the tree display
 const BRANCH: &str = "\u{251C}\u{2500}\u{2500}\u{2500} ";
@@ -15,17 +19,16 @@ const VERTICAL_LINE: &str = "\u{2502}    ";
 const EMPTY_SPACE: &str = "     ";
 
 /// The errors that occur while doing tree operations.
-#[cfg_attr(test, derive(PartialEq))]
 #[derive(Error, Debug)]
 pub enum TreeError {
-    #[error("Package id {} cannot be found", .0.style())]
-    NotFound(PackageId),
-
     #[error("Parent with node id '{0}' cannot be found")]
     NonExistentParent(usize),
 
     #[error("{} has itself as a dependency, creating a cycle in the tree", .0.style())]
     CycleError(PackageId),
+
+    #[error("Error while doing tree operations with the register")]
+    RegisterError(#[from] RegisterError),
 }
 
 pub type Result<T> = std::result::Result<T, TreeError>;
@@ -213,10 +216,7 @@ impl EmptyTree {
         let mut package_queue = VecDeque::from([0]);
         while let Some(node_index) = package_queue.pop_front() {
             let node = tree.get_node_by_index_mut(node_index).expect("Expected node to exist");
-            let dependencies = &register
-                .get_package_version(node.get_package_id())
-                .ok_or(TreeError::NotFound(node.get_package_id().clone()))?
-                .dependencies;
+            let dependencies = &register.get_package_version(node.get_package_id())?.dependencies;
 
             for dependency in dependencies {
                 let new_node = Node::new(dependency.clone(), (), ());
@@ -276,9 +276,9 @@ pub mod tests {
         let mut tree = Tree::new(root);
         let dependency = create_package_id("dependency@2");
         let dependency_node = Node::new(dependency.clone(), (), ());
-        assert_eq!(tree.add_node(0, dependency_node), Ok(1));
+        assert!(matches!(tree.add_node(0, dependency_node), Ok(1)));
         let dependency_node = Node::new(dependency.clone(), (), ());
-        assert_eq!(tree.add_node(1, dependency_node), Err(TreeError::CycleError(dependency)));
+        assert!(matches!(tree.add_node(1, dependency_node), Err(TreeError::CycleError(_))));
     }
 
     #[test]
@@ -288,7 +288,7 @@ pub mod tests {
         let mut tree = Tree::new(root);
         let dependency = create_package_id("dependency@2");
         let dependency_node = Node::new(dependency, (), ());
-        assert_eq!(tree.add_node(1, dependency_node), Err(TreeError::NonExistentParent(1)));
+        assert!(matches!(tree.add_node(1, dependency_node), Err(TreeError::NonExistentParent(1))));
     }
 
     #[test]
@@ -306,16 +306,16 @@ pub mod tests {
         tree.add_node(1, other_node).unwrap();
 
         // Cyclic assertions
-        assert_eq!(tree.is_cyclic(0, &dependency), Ok(false));
-        assert_eq!(tree.is_cyclic(0, &package_id), Ok(true));
-        assert_eq!(tree.is_cyclic(1, &dependency), Ok(true));
-        assert_eq!(tree.is_cyclic(1, &package_id), Ok(true));
-        assert_eq!(tree.is_cyclic(2, &dependency), Ok(true));
-        assert_eq!(tree.is_cyclic(2, &package_id), Ok(true));
+        assert!(matches!(tree.is_cyclic(0, &dependency), Ok(false)));
+        assert!(matches!(tree.is_cyclic(0, &package_id), Ok(true)));
+        assert!(matches!(tree.is_cyclic(1, &dependency), Ok(true)));
+        assert!(matches!(tree.is_cyclic(1, &package_id), Ok(true)));
+        assert!(matches!(tree.is_cyclic(2, &dependency), Ok(true)));
+        assert!(matches!(tree.is_cyclic(2, &package_id), Ok(true)));
 
         // Non existent parent checks in cyclic check
-        assert_eq!(tree.is_cyclic(10, &dependency), Err(TreeError::NonExistentParent(10)));
-        assert_eq!(tree.is_cyclic(10, &package_id), Ok(true));
+        assert!(matches!(tree.is_cyclic(10, &dependency), Err(TreeError::NonExistentParent(10))));
+        assert!(matches!(tree.is_cyclic(10, &package_id), Ok(true)));
     }
 
     #[test]

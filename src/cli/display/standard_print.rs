@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 use colored::{ColoredString, Colorize};
-use std::fmt::Display;
+use std::{fmt::Display, ops::Add};
 
 pub trait DisplayOption<T: Display> {
     /// Returns the correct string display for an `Option<impl Display>`, dimmed when `None`.
@@ -81,4 +81,22 @@ where
     }
 
     println!();
+}
+
+/// Creates a `String` from the items in a vec, with format:
+/// - First item
+/// - Second item
+///
+/// There is always an empty line at the end.
+pub fn create_list<T>(items: impl Iterator<Item = T>) -> String
+where
+    T: Display,
+{
+    let mut list = String::new();
+
+    for item in items {
+        list += &format!(" - {}", item);
+    }
+
+    list.add("\n")
 }

@@ -17,7 +17,6 @@ use crate::{
         display::{
             aligned_print::PairAligner,
             logging::error,
-            not_found,
             standard_print::{self, DisplayOption},
             styled::Styled,
         },
@@ -25,10 +24,7 @@ use crate::{
     config::Config,
     installer::types::{OptionalPackageId, PackageId},
     register::{installed_package::InstalledPackage, package_register::PackageRegister},
-    utils::{
-        tree::{EmptyTree, TreeError},
-        unwrap_or_exit::UnwrapOrExit,
-    },
+    utils::{tree::EmptyTree, unwrap_or_exit::UnwrapOrExit},
 };
 
 /// Shows info about the specified installed package.
@@ -62,10 +58,7 @@ impl HandleCommand for InfoArgs {
         };
 
         // Get package information
-        let installed_package = match register.get_package(&package.name) {
-            Some(package) => package,
-            None => not_found::register_package(&package.name, &register),
-        };
+        let installed_package = register.get_package(&package.name).unwrap_or_exit(1);
 
         // Check if there is version ambiguity (version and `--active` specified)
         if package.version.is_some() && self.active {
@@ -88,11 +81,7 @@ impl HandleCommand for InfoArgs {
             };
 
             let package_id = PackageId::new(package.name.clone(), package_version.clone());
-            let tree = match EmptyTree::new_empty(package_id.clone(), &register) {
-                Ok(tree) => tree,
-                Err(TreeError::NotFound(..)) => not_found::register_package_version(&package_id, &register),
-                Err(e) => Err(e).unwrap_or_exit(1),
-            };
+            let tree = EmptyTree::new_empty(package_id.clone(), &register).unwrap_or_exit(1);
 
             println!("{tree}");
             return;
@@ -211,10 +200,7 @@ impl InfoArgs {
         config: &Config,
         package: &InstalledPackage,
     ) {
-        let package_version = match register.get_package_version(package_id) {
-            Some(package) => package,
-            None => not_found::register_package_version(package_id, register),
-        };
+        let package_version = register.get_package_version(package_id).unwrap_or_exit(1);
 
         // Retrieve local metadata of package
         let local_meta_handler = LocalMetaHandler::new(&config.prefix_directory).get_package(package_id);

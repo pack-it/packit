@@ -9,7 +9,7 @@ use std::{
 use crate::{
     cli::{
         commands::HandleCommand,
-        display::{Spinner, logging::error, not_found, styled::Styled},
+        display::{Spinner, logging::error, styled::Styled},
         parameter_checks,
     },
     config::Config,
@@ -81,10 +81,7 @@ impl HandleCommand for PackageArgs {
 impl PackageArgs {
     /// Packages a specific package to the given destination.
     fn package(&self, package_id: &PackageId, destination: &Path, config: &Config, register: &PackageRegister) {
-        let package_version = match register.get_package_version(package_id) {
-            Some(package_version) => package_version,
-            None => not_found::register_package_version(package_id, register),
-        };
+        let package_version = register.get_package_version(package_id).unwrap_or_exit(1);
 
         // Get local metadata to get prebuild information
         let local_meta_handler = LocalMetaHandler::new(&config.prefix_directory).get_package(package_id);
