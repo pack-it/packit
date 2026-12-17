@@ -331,7 +331,7 @@ pub fn fix_broken_register() -> Result<()> {
 }
 
 /// Fix unwritable directories by setting the permissions again.
-pub fn fix_unwritable_directories(directories: HashSet<PathBuf>) -> Result<()> {
+pub fn fix_unwritable_directories(directories: &HashSet<PathBuf>) -> Result<()> {
     // Check for multiuser, prompt the user if the config doesn't work
     let multiuser = match Config::from(&Config::get_default_path()) {
         Ok(config) => config.multiuser,
@@ -343,7 +343,7 @@ pub fn fix_unwritable_directories(directories: HashSet<PathBuf>) -> Result<()> {
 
     // Set permissions for all unwritable directories
     for directory in directories {
-        set_packit_permissions(&directory, multiuser, false)?;
+        set_packit_permissions(directory, multiuser, false)?;
     }
 
     Ok(())
