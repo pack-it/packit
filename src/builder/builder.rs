@@ -132,63 +132,12 @@ impl<'a> Builder<'a> {
         let source = install_meta.version_metadata.get_source(&install_meta.target_bounds)?;
         debug!("Source size: {}", source.size);
 
-        // Download the build files
-        let bytes = self.download_source(source, &install_meta.repository_id, &package_id)?;
-
         // Create temp directory to build in
         let build_directory = TempDir::new().err_operation("create temp dir")?;
 
-        // Only unpack if the source does not specify the skip_unpack option, write file otherwise
-        if !source.skip_unpack {
-            let extention = ArchiveExtension::from_path(&source.url);
-            unpack(package_name, extention, bytes, &build_directory, true)?;
-        } else {
-            // If the url is not a url assume that it's a path
-            let file_name = match source.url.starts_with("http://") || source.url.starts_with("https://") {
-                true => {
-                    let url = Url::parse(&source.url)?;
-                    &url.path_segments().and_then(|mut x| x.next_back()).unwrap_or("source_file").to_owned()
-                },
-                false => &source.url,
-            };
-
-            let file_path = build_directory.path().join(file_name);
-            fs::write(&file_path, bytes).err_with_path("write", file_path)?;
-        }
-
-        // Find inner build directory (a directory with more than just a single directory inside)
-        let inner_build_directory = find_inner_build_dir(build_directory.path().to_path_buf())?;
-
-        // Check if `license_include` does not escape the build directory
-        for path in &source.license_include {
-            let path = io::normalize_path(&inner_build_directory.join(path));
-
-            if !path.starts_with(build_directory.path()) {
-                return Err(BuilderError::LicenseFilePathEscape);
-            }
-        }
-
-        // Construct default apply directory for patches
-        let mut apply_directory = inner_build_directory.clone();
-        if let Some(apply_in) = &source.apply_patches_in {
-            apply_directory = apply_directory.join(PathBuf::from(apply_in));
-        }
-
-        // Apply patches
-        for (id, patch) in source.get_sorted_patches() {
-            let patch_bytes = self.download_patch(id, patch, &package_id, &install_meta.repository_id)?;
-
-            // Construct apply directory for this patch
-            let apply_directory = match &patch.apply_in {
-                Some(apply_in) => &apply_directory.join(PathBuf::from(apply_in)),
-                None => &apply_directory,
-            };
-
-            // Apply patch
-            patches::apply_patch(patch_bytes, apply_directory, build_directory.path())?;
-
-            println!("Applied patch '{id}' to {}", package_id.style());
-        }
+        // Download and write source and get inner build directory
+        let source_directory = build_directory.path().join("source");
+        let inner_build_directory = self.download_write_source(source, &install_meta.repository_id, &package_id, &source_directory)?;
 
         // Create build env
         let env = BuildEnv::new(
@@ -196,6 +145,7 @@ impl<'a> Builder<'a> {
             installed_build_dependencies,
             destination_dir.as_ref(),
             &target.build_requirements,
+            build_directory.path(),
         );
 
         // Construct args for the build script
@@ -239,7 +189,7 @@ impl<'a> Builder<'a> {
         // Propagate script result
         script_result?;
 
-        // Copy license files
+        // Copy license files of source
         let license_directory = destination_dir.as_ref().join("share").join("licenses").join(&install_meta.package_metadata.name);
         copy_license_files(&inner_build_directory, &license_directory, source)?;
 
@@ -247,6 +197,72 @@ impl<'a> Builder<'a> {
         BinaryPatcher::new(self.config).patch_binaries_in(destination_dir.as_ref().to_path_buf(), &package_id, installed_dependencies)?;
 
         Ok(())
+    }
+
+    /// Downloads and write the given source to the given destination directory.
+    /// Applies specified patches and checks for file path escapes.
+    fn download_write_source(
+        &self,
+        source: &Source,
+        repository_id: &str,
+        package_id: &PackageId,
+        destination_dir: &Path,
+    ) -> Result<PathBuf> {
+        let bytes = self.download_source(source, repository_id, package_id)?;
+
+        // Only unpack if the source does not specify the skip_unpack option, write file otherwise
+        if !source.skip_unpack {
+            let extention = ArchiveExtension::from_path(&source.url);
+            unpack(&package_id.name, extention, bytes, destination_dir, true)?;
+        } else {
+            // If the url is not a url assume that it's a path
+            let file_name = match source.url.starts_with("http://") || source.url.starts_with("https://") {
+                true => {
+                    let url = Url::parse(&source.url)?;
+                    &url.path_segments().and_then(|mut x| x.next_back()).unwrap_or("source_file").to_owned()
+                },
+                false => &source.url,
+            };
+
+            let file_path = destination_dir.join(file_name);
+            fs::write(&file_path, bytes).err_with_path("write", file_path)?;
+        }
+
+        // Find inner destination directory (a directory with more than just a single directory inside)
+        let inner_destination_directory = find_inner_build_dir(destination_dir.to_path_buf())?;
+
+        // Check if `license_include` does not escape the source directory
+        for path in &source.license_include {
+            let path = io::normalize_path(&inner_destination_directory.join(path));
+
+            if !path.starts_with(destination_dir) {
+                return Err(BuilderError::LicenseFilePathEscape);
+            }
+        }
+
+        // Construct default apply directory for patches
+        let mut apply_directory = inner_destination_directory.clone();
+        if let Some(apply_in) = &source.apply_patches_in {
+            apply_directory = apply_directory.join(PathBuf::from(apply_in));
+        }
+
+        // Apply patches
+        for (id, patch) in source.get_sorted_patches() {
+            let patch_bytes = self.download_patch(id, patch, package_id, repository_id)?;
+
+            // Construct apply directory for this patch
+            let apply_directory = match &patch.apply_in {
+                Some(apply_in) => &apply_directory.join(PathBuf::from(apply_in)),
+                None => &apply_directory,
+            };
+
+            // Apply patch
+            patches::apply_patch(patch_bytes, apply_directory, destination_dir)?;
+
+            println!("Applied patch '{id}' to {}", package_id.style());
+        }
+
+        Ok(inner_destination_directory)
     }
 
     /// Downloads a patch, either from the given url or from the repository. Shows a spinner during the download.

@@ -9,6 +9,7 @@ mod package_version;
 mod prebuilds;
 mod repository;
 mod requirement;
+mod source;
 mod target_bounds;
 
 pub use self::repository::RepositoryMeta;
@@ -28,9 +29,10 @@ pub use self::common::Script;
 pub use self::common::Date;
 pub use self::common::DeprecationInfo;
 pub use self::common::FileSize;
-pub use self::common::Patch;
-pub use self::common::Source;
-pub use self::common::Sources;
+
+pub use self::source::Patch;
+pub use self::source::Source;
+pub use self::source::Sources;
 
 pub use self::index::IndexMeta;
 
