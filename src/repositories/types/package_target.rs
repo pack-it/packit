@@ -27,6 +27,9 @@ pub struct PackageTarget {
 
     pub source: Option<String>,
 
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub assets: Vec<String>,
+
     pub build_script: Option<Script>,
     pub preinstall_script: Option<Script>,
     pub postinstall_script: Option<Script>,

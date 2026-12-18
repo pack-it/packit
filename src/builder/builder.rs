@@ -137,7 +137,22 @@ impl<'a> Builder<'a> {
 
         // Download and write source and get inner build directory
         let source_directory = build_directory.path().join("source");
-        let inner_build_directory = self.download_write_source(source, &install_meta.repository_id, &package_id, &source_directory)?;
+        let source_message = &package_id.style();
+        let inner_build_directory =
+            self.download_write_source(source, &install_meta.repository_id, &package_id, &source_directory, source_message)?;
+
+        // Download and write assets, store inner asset directories
+        let assets = install_meta.version_metadata.get_assets(&install_meta.target_bounds)?;
+        let mut assets_info = Vec::new();
+        for (asset_name, asset) in assets {
+            let asset_directory = build_directory.path().join(format!("asset_{asset_name}"));
+
+            let source_message = format!("asset {asset_name} of {}", package_id.style());
+            let inner_asset_directory =
+                self.download_write_source(asset, &install_meta.repository_id, &package_id, &asset_directory, &source_message)?;
+
+            assets_info.push((asset, inner_asset_directory));
+        }
 
         // Create build env
         let env = BuildEnv::new(
@@ -193,6 +208,11 @@ impl<'a> Builder<'a> {
         let license_directory = destination_dir.as_ref().join("share").join("licenses").join(&install_meta.package_metadata.name);
         copy_license_files(&inner_build_directory, &license_directory, source)?;
 
+        // Copy specified include license files of assets
+        for (asset, inner_asset_directory) in assets_info {
+            copy_include_license_files(&inner_asset_directory, &license_directory, asset)?;
+        }
+
         // Patch binaries
         BinaryPatcher::new(self.config).patch_binaries_in(destination_dir.as_ref().to_path_buf(), &package_id, installed_dependencies)?;
 
@@ -207,8 +227,9 @@ impl<'a> Builder<'a> {
         repository_id: &str,
         package_id: &PackageId,
         destination_dir: &Path,
+        source_message: &str,
     ) -> Result<PathBuf> {
-        let bytes = self.download_source(source, repository_id, package_id)?;
+        let bytes = self.download_source(source, repository_id, package_id, source_message)?;
 
         // Only unpack if the source does not specify the skip_unpack option, write file otherwise
         if !source.skip_unpack {
@@ -248,7 +269,7 @@ impl<'a> Builder<'a> {
 
         // Apply patches
         for (id, patch) in source.get_sorted_patches() {
-            let patch_bytes = self.download_patch(id, patch, package_id, repository_id)?;
+            let patch_bytes = self.download_patch(id, patch, package_id, repository_id, source_message)?;
 
             // Construct apply directory for this patch
             let apply_directory = match &patch.apply_in {
@@ -266,10 +287,10 @@ impl<'a> Builder<'a> {
     }
 
     /// Downloads a patch, either from the given url or from the repository. Shows a spinner during the download.
-    fn download_patch(&self, id: u32, patch: &Patch, package_id: &PackageId, repository_id: &str) -> Result<Bytes> {
+    fn download_patch(&self, id: u32, patch: &Patch, package_id: &PackageId, repository_id: &str, source_message: &str) -> Result<Bytes> {
         // Download patch from the url if it starts with 'http://' or 'https://'
         if patch.url.starts_with("http://") || patch.url.starts_with("https://") {
-            let spinner_message = format!("Downloading patch {id} of {} from '{}'", package_id.style(), patch.url.cyan());
+            let spinner_message = format!("Downloading patch {id} of {source_message} from '{}'", patch.url.cyan());
             let mut spinner = Spinner::new(spinner_message);
             spinner.show();
 
@@ -277,8 +298,7 @@ impl<'a> Builder<'a> {
                 let Some(alternative) = alternative else { return };
 
                 let message = format!(
-                    "Downloading patch {id} of {} from alternative '{}'",
-                    package_id.style(),
+                    "Downloading patch {id} of {source_message} from alternative '{}'",
                     alternative.cyan()
                 );
                 spinner.adjust_message(message);
@@ -290,7 +310,7 @@ impl<'a> Builder<'a> {
         }
 
         // Create download spinner
-        let spinner_message = format!("Downloading patch {id} of {} from repository '{repository_id}'", package_id.style());
+        let spinner_message = format!("Downloading patch {id} of {source_message} from repository '{repository_id}'");
         let spinner = Spinner::new(spinner_message);
         spinner.show();
 
@@ -315,15 +335,15 @@ impl<'a> Builder<'a> {
     }
 
     /// Downloads the source file of the package. Shows the download progress in a `ProgressBar` or a spinner if the source is a path.
-    fn download_source(&self, source: &Source, repository_id: &str, package_id: &PackageId) -> Result<Bytes> {
-        let retrieve_message = format!("Retrieving {} from '{}'", package_id.style(), source.url.cyan());
-        let full_message = format!("{retrieve_message}\nDownloading {}", package_id.style());
+    fn download_source(&self, source: &Source, repository_id: &str, package_id: &PackageId, source_message: &str) -> Result<Bytes> {
+        let retrieve_message = format!("Retrieving {source_message} from '{}'", source.url.cyan());
+        let full_message = format!("{retrieve_message}\nDownloading {source_message}");
         let mut progressbar = ProgressBar::new(source.size.0.into(), full_message);
 
         let callback = |(alternative, progress): (Option<&str>, Option<usize>)| {
             if let Some(alternative) = alternative {
-                let retrieve_message = format!("Retrieving {} from alternative '{}'", package_id.style(), alternative.cyan());
-                progressbar.adjust_prefix(format!("{retrieve_message}\nDownloading {}", package_id.style()));
+                let retrieve_message = format!("Retrieving {source_message} from alternative '{}'", alternative.cyan());
+                progressbar.adjust_prefix(format!("{retrieve_message}\nDownloading {source_message}"));
             }
 
             if let Some(progress) = progress {
