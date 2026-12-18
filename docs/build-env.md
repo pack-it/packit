@@ -49,9 +49,10 @@ The following command should be used to initialize the MSVC environment in a bui
 
 ## Extra environment variables
 In addition to the variables listed above, there are some extra environment variables. The following variables are added:
-| Key            | Value                    | Explanation                                                                                 |
-| -------------- | ------------------------ | ------------------------------------------------------------------------------------------- |
-| `TZ`           | `UTC0`                   | Ensures that the timezone is the same across all builds.                                    |
-| `M4`           | `<package-prefix/bin/m4` | This variable is only added if it is a build dependency and ensures that `m4` is available. |
-| `PERL`         | `/usr/bin/perl`          | Makes Perl available. (macOS only)                                                          |
-| `ZERO_AR_DATE` | `1`                      | Ensures that there are no arbitrary timestamps are in builds. (macOS only)                  |
+| Key                     | Value                    | Explanation                                              |
+| ----------------------- | ------------------------ | -------------------------------------------------------- |
+| `PACKIT_BUILD_DIR_PATH` | An absolute path         | The path to the temporary build directory.               |
+| `TZ`                    | `UTC0`                   | Ensures that the timezone is the same across all builds. |
+| `M4`                    | `<package-prefix/bin/m4` | This variable is only added if it is a build dependency and ensures that `m4` is available. |
+| `PERL`                  | `/usr/bin/perl`          | Makes Perl available. (macOS only)                       |
+| `ZERO_AR_DATE`          | `1`                      | Ensures that there are no arbitrary timestamps are in builds. (macOS only) |

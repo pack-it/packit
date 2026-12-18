@@ -476,6 +476,7 @@ pub mod tests {
                 apply_patches_in: None,
                 patches: HashMap::new(),
             }),
+            assets: HashMap::new(),
             license: Licenses::Unknown,
             skip_symlinking: false,
             script_args: HashMap::new(),

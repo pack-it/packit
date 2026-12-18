@@ -81,6 +81,9 @@ pub struct PackageVersionMeta {
     #[serde(rename = "source")]
     pub sources: Sources,
 
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub assets: HashMap<String, Source>,
+
     pub targets: HashMap<TargetBounds, PackageTarget>,
 }
 
@@ -106,6 +109,23 @@ impl PackageVersionMeta {
                 Ok(sources.get(source).ok_or(RepositoryError::ValidationError("Package references an unknown source".into()))?)
             },
         }
+    }
+
+    /// Gets all assets for the given target bounds.
+    /// Returns a `RepositoryError::ValidationError` if the target does not specify assets or if an unknown asset was referenced.
+    pub fn get_assets(&self, target_bounds: &TargetBounds) -> Result<HashMap<&str, &Source>> {
+        let target = self.get_target(target_bounds)?;
+
+        // Map all asset names to assets
+        let mut assets = HashMap::new();
+        for asset_name in &target.assets {
+            let asset =
+                self.assets.get(asset_name).ok_or(RepositoryError::ValidationError("Package references an unknown asset".into()))?;
+
+            assets.insert(asset_name.as_str(), asset);
+        }
+
+        Ok(assets)
     }
 
     /// Gets the script path based on the `use_version_specific` parameter and given script.
