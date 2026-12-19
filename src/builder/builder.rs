@@ -137,7 +137,7 @@ impl<'a> Builder<'a> {
 
         // Download and write source and get inner build directory
         let source_directory = build_directory.path().join("source");
-        let source_message = &package_id.style();
+        let source_message = &package_id.style().to_string();
         let inner_build_directory =
             self.download_write_source(source, &install_meta.repository_id, &package_id, &source_directory, source_message)?;
 
@@ -234,7 +234,7 @@ impl<'a> Builder<'a> {
         // Only unpack if the source does not specify the skip_unpack option, write file otherwise
         if !source.skip_unpack {
             let extention = ArchiveExtension::from_path(&source.url);
-            unpack(&package_id.name, extention, bytes, destination_dir, true)?;
+            unpack(source_message, extention, bytes, destination_dir, true)?;
         } else {
             // If the url is not a url assume that it's a path
             let file_name = match source.url.starts_with("http://") || source.url.starts_with("https://") {

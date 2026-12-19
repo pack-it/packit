@@ -424,7 +424,7 @@ impl<'a> Installer<'a> {
         }
 
         // Unpack the prebuild to the destination
-        unpack(&package.name, extension, bytes, &destination_dir, false)?;
+        unpack(&package.name.style().to_string(), extension, bytes, &destination_dir, false)?;
 
         Ok(())
     }
