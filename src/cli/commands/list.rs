@@ -16,7 +16,7 @@ use crate::{
     },
     register::{installed_package_version::InstalledPackageVersion, package_register::PackageRegister},
     repositories::manager::RepositoryManager,
-    utils::unwrap_or_exit::UnwrapOrExit,
+    utils::{unexpected_error::Unexpected, unwrap_or_exit::UnwrapOrExit},
 };
 
 /// Lists all the installed packages.
@@ -71,7 +71,7 @@ impl ListArgs {
         // Expand the updatables with all installed versions instead of just the highest one
         let mut expanded_updatables = Vec::new();
         for package in updatables {
-            for version in register.get_package(&package.name).expect("Expected package to exist").versions.keys() {
+            for version in register.get_package(&package.name).unexpected().unwrap_or_exit(1).versions.keys() {
                 let package_id = PackageId::new(package.name.clone(), version.clone());
                 let optional_id = OptionalPackageId::from(package_id);
                 expanded_updatables.push(optional_id.style());

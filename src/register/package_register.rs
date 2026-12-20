@@ -9,10 +9,7 @@ use chrono::DateTime;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    cli::display::{
-        logging::{error, warning},
-        styled::Styled,
-    },
+    cli::display::logging::warning,
     config::Repository,
     installer::types::{Dependency, OptionalPackageId, PackageId, PackageName},
     register::{
@@ -114,7 +111,7 @@ impl PackageRegister {
         symlinked: bool,
         active: bool,
         used_prebuild: bool,
-    ) {
+    ) -> Result<()> {
         let (prebuilds_repository_url, prebuilds_repository_provider) = match used_prebuild {
             true => (
                 source_repository.prebuilds_url.clone(),
@@ -156,29 +153,25 @@ impl PackageRegister {
         symlinked: bool,
         package_description: String,
         package_homepage: Option<String>,
-    ) {
+    ) -> Result<()> {
         // Add the package as a dependent in its dependencies
         for dependency in &installed_package_version.dependencies {
-            // TODO: Rewrite better
-            if let Ok(package) = self.get_package_version_mut(dependency) {
-                package.dependents.insert(installed_package_version.package_id.clone());
-            } else {
-                error!(msg: "Cannot retrieve package {} from register to insert dependents", dependency.style());
-            }
+            let package = self.get_package_version_mut(dependency)?;
+            package.dependents.insert(installed_package_version.package_id.clone());
         }
 
-        let package_name = &installed_package_version.package_id.name;
-
         // Add the new installed package version and if there are no entries for the current package yet, also create a new entry
-        match self.packages.get_mut(package_name) {
+        match self.packages.get_mut(&installed_package_version.package_id.name) {
             Some(package) => package.add_package_version(installed_package_version, active),
             None => {
                 self.packages.insert(
-                    package_name.clone(),
+                    installed_package_version.package_id.name.clone(),
                     InstalledPackage::new(installed_package_version, symlinked, package_description, package_homepage),
                 );
             },
         };
+
+        Ok(())
     }
 
     /// Removes a package version from the register storage.
@@ -543,16 +536,20 @@ pub mod tests {
         dependency_ids.insert(package_id_b.clone());
 
         // Add the package
-        register.add_package(
-            &package_meta,
-            &package_version_meta,
-            dependency_ids,
-            &Repository::new("-", "-"),
-            "-".to_string(),
-            &PathBuf::from("-"),
-            false,
-            false,
-            false,
+        assert!(
+            register
+                .add_package(
+                    &package_meta,
+                    &package_version_meta,
+                    dependency_ids,
+                    &Repository::new("-", "-"),
+                    "-".to_string(),
+                    &PathBuf::from("-"),
+                    false,
+                    false,
+                    false,
+                )
+                .is_ok()
         );
 
         // Test if the package has successfully been added

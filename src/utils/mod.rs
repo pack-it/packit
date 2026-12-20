@@ -10,4 +10,5 @@ pub mod reading;
 pub mod requests;
 pub mod serialization;
 pub mod tree;
+pub mod unexpected_error;
 pub mod unwrap_or_exit;

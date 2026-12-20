@@ -9,7 +9,7 @@ use crate::{
     },
     platforms::symlink,
     register::package_register::PackageRegister,
-    utils::{io, ioerror::IOResultExt},
+    utils::{io, ioerror::IOResultExt, unexpected_error::Unexpected},
 };
 
 /// All directories of a package that should be symlinked.
@@ -47,7 +47,6 @@ impl<'a> Symlinker<'a> {
     /// Could return an `InstallerError::PackageNotFound`, a `RegisterError` or an IO error.
     pub fn set_active(&self, register: &mut PackageRegister, package_id: &PackageId, should_symlink: bool) -> Result<()> {
         // Get package to set to active
-        // TODO: This would be an unexpected error (Also all the places that previously had unreachable error)
         let package_version = register.get_package_version(package_id)?;
 
         let global_active_path = Path::new(&self.config.prefix_directory).join("active");
@@ -72,7 +71,7 @@ impl<'a> Symlinker<'a> {
         }
 
         // Updates the active version and sets its symlinked state
-        let package = register.get_package_mut(&package_id.name)?;
+        let package = register.get_package_mut(&package_id.name).unexpected()?;
         package.active_version = package_id.version.clone();
         package.symlinked = should_symlink;
 
@@ -97,7 +96,7 @@ impl<'a> Symlinker<'a> {
         self.remove_package_symlinks(&package_version.install_path)?;
 
         // Update symlinked state in package register
-        register.get_package_mut(package_name)?.symlinked = false;
+        register.get_package_mut(package_name).unexpected()?.symlinked = false;
 
         // Save package register
         register.save_to(&PackageRegister::get_path(&self.config.prefix_directory))?;

@@ -34,7 +34,7 @@ use crate::{
         manager::RepositoryManager,
         types::{Checksum, PackageTarget},
     },
-    utils::{io, ioerror::IOResultExt, reading::ReadExt},
+    utils::{io, ioerror::IOResultExt, reading::ReadExt, unexpected_error::Unexpected},
 };
 
 /// The installer of Packit, managing the installation of packages on the system.
@@ -264,7 +264,7 @@ impl<'a> Installer<'a> {
         if !self.options.skip_test {
             let mut installed_dependencies = Vec::new();
             for dependency in &dependencies {
-                let installed_package_version = self.register.get_package_version(dependency)?;
+                let installed_package_version = self.register.get_package_version(dependency).unexpected()?;
                 installed_dependencies.push(installed_package_version);
             }
 
@@ -289,9 +289,9 @@ impl<'a> Installer<'a> {
             false,
             false,
             use_prebuild,
-        );
+        )?;
 
-        let installed_package_version = self.register.get_package_version_mut(&package_id)?;
+        let installed_package_version = self.register.get_package_version_mut(&package_id).unexpected()?;
 
         // Refresh the local metadata for the new package
         let current_revision = install_meta.version_metadata.get_revision_count();
@@ -489,7 +489,7 @@ impl<'a> Installer<'a> {
         let mut should_set_active = true;
 
         // Check if we have a previous active install
-        let installed_package = self.register.get_package(&package_id.name)?;
+        let installed_package = self.register.get_package(&package_id.name).unexpected()?;
         if installed_package.versions.len() > 1 {
             // Skip if skip active is specified in the install options
             if self.options.skip_active {
@@ -772,8 +772,7 @@ impl<'a> Installer<'a> {
 
         // Remove package from the register first, so the register has the correct state
         debug!("Removing {} from the package register", package_id.style());
-        // TODO: Unexpected
-        self.register.remove_package_version(&package_id)?;
+        self.register.remove_package_version(&package_id).unexpected()?;
         self.register.save_to(&PackageRegister::get_path(&self.config.prefix_directory))?;
 
         // Check if the package is the active version and symlinked
@@ -832,8 +831,7 @@ impl<'a> Installer<'a> {
 
         // Delete the installed package from the register first, so the register has the correct state
         debug!("Removing {} from the package register", package_name.style());
-        // TODO: Unexpected
-        self.register.remove_package(package_name)?;
+        self.register.remove_package(package_name).unexpected()?;
         self.register.save_to(&PackageRegister::get_path(&self.config.prefix_directory))?;
 
         // Remove symlinks if the package was symlinked (this includes the active symlink)
@@ -986,7 +984,7 @@ impl<'a> Installer<'a> {
         }
 
         // Set the active and symlinked state for the new package (to the old package state)
-        let package = self.register.get_package(&old_package_id.name).expect("Expected old package to still exist");
+        let package = self.register.get_package(&old_package_id.name).unexpected_with_msg("Expected old package to still exist")?;
         if package.active_version == *new_version {
             symlinker.set_active(self.register, &new_package_id, package.symlinked)?;
         }
@@ -994,7 +992,8 @@ impl<'a> Installer<'a> {
         print!("The new package version {} has been successfully installed", new_version.style());
 
         // Only uninstall the package if the old package no longer has dependents
-        let old_package = self.register.get_package_version_mut(&old_package_id).expect("Expected old package to still exist");
+        let old_package =
+            self.register.get_package_version_mut(&old_package_id).unexpected_with_msg("Expected old package to still exist")?;
         if old_package.dependents.is_empty() {
             println!(", uninstalling the old version now");
             self.uninstall(&old_package_id.into())?;

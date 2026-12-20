@@ -2,10 +2,7 @@
 use std::{collections::HashSet, fs, path::Path, str::FromStr};
 
 use crate::{
-    cli::display::{
-        logging::{error, warning},
-        styled::Styled,
-    },
+    cli::display::{logging::warning, styled::Styled},
     config::{Config, Repository},
     installer::{
         Installer, InstallerOptions, Symlinker,
@@ -30,7 +27,7 @@ use crate::{
         metadata::MetadataProvider,
         types::{Checksum, PackageVersionMeta},
     },
-    utils::ioerror::IOResultExt,
+    utils::{ioerror::IOResultExt, unexpected_error::Unexpected},
 };
 
 /// Fixes broken dependency trees by installing the missing packages.
@@ -81,18 +78,13 @@ pub fn fix_inconsistent_storage(
 ) -> Result<()> {
     for missing_package in missing {
         // Gather the package settings before removing the package from the register
-        // TODO: Unexpected
-        let (symlinked, active) = match register.get_package(&missing_package.name) {
-            Ok(package) => (package.symlinked, package.active_version == missing_package.version),
-            Err(e) => {
-                error!(e, "Unexpected error");
-                (false, false)
-            },
-        };
+        // Note that the package was found in the register, but not in the storage, so we do expect it in the register
+        let package = register.get_package(&missing_package.name).unexpected()?;
+        let active = package.active_version == missing_package.version;
+        let symlinked = package.symlinked;
 
         // Temporarily remove the package from the register
-        // TODO: Unexpected
-        register.remove_package_version(&missing_package)?;
+        register.remove_package_version(&missing_package).unexpected()?;
 
         let installer_options = InstallerOptions::default().skip_symlinking(!symlinked).skip_active(!active);
         let mut installer = Installer::new(config, register, manager, installer_options);
@@ -172,7 +164,7 @@ pub fn fix_inconsistent_register(
             symlinked,
             active,
             used_prebuild,
-        );
+        )?;
     }
 
     Ok(())
@@ -269,8 +261,7 @@ pub fn fix_missing_local_metadata(
 ) -> Result<()> {
     let local_meta_handler = LocalMetaHandler::new(&config.prefix_directory);
     for package_id in missing {
-        // TODO: Unexpected
-        let installed_package_version = register.get_package_version_mut(&package_id)?;
+        let installed_package_version = register.get_package_version_mut(&package_id).unexpected()?;
 
         // Create repository provider for package
         let repository = Repository::new(
@@ -318,8 +309,7 @@ pub fn fix_missing_dependencies(
         };
 
         // Set the dependency in the register
-        // TODO: Unexpected
-        let package_version = register.get_package_version_mut(&package_id)?;
+        let package_version = register.get_package_version_mut(&package_id).unexpected()?;
         package_version.dependencies.insert(package);
     }
 
@@ -329,8 +319,7 @@ pub fn fix_missing_dependencies(
 /// Fixes the invalid dependencies issue.
 pub fn fix_invalid_dependencies(invalid: Vec<(PackageId, PackageId)>, register: &mut PackageRegister) -> Result<()> {
     for (package, invalid_dependency) in invalid {
-        // TODO: Unexpected
-        let package_version = register.get_package_version_mut(&package)?;
+        let package_version = register.get_package_version_mut(&package).unexpected()?;
         package_version.dependencies.remove(&invalid_dependency);
     }
 
@@ -340,8 +329,7 @@ pub fn fix_invalid_dependencies(invalid: Vec<(PackageId, PackageId)>, register: 
 /// Fixes the missing dependents issue.
 pub fn fix_missing_dependents(missing: Vec<(PackageId, PackageId)>, register: &mut PackageRegister) -> Result<()> {
     for (child, parent) in missing {
-        // TODO: Unexpected
-        let package_version = register.get_package_version_mut(&child)?;
+        let package_version = register.get_package_version_mut(&child).unexpected()?;
         package_version.dependents.insert(parent);
     }
 
@@ -351,8 +339,7 @@ pub fn fix_missing_dependents(missing: Vec<(PackageId, PackageId)>, register: &m
 /// Fixes the invalid dependents issue.
 pub fn fix_invalid_dependents(invalid: Vec<(PackageId, PackageId)>, register: &mut PackageRegister) -> Result<()> {
     for (child, parent) in invalid {
-        // TODO: Unexpected
-        let package_version = register.get_package_version_mut(&child)?;
+        let package_version = register.get_package_version_mut(&child).unexpected()?;
         package_version.dependents.remove(&parent);
     }
 
@@ -385,8 +372,7 @@ pub fn fix_missing_dir_dependencies(missing: Vec<(PackageId, PackageId)>, config
 pub fn fix_invalid_active(invalid: Vec<PackageName>, register: &mut PackageRegister, config: &Config) -> Result<()> {
     let symlinker = Symlinker::new(config);
     for package_name in invalid {
-        // TODO: Unexpected
-        let package = register.get_package_mut(&package_name)?;
+        let package = register.get_package_mut(&package_name).unexpected()?;
 
         // Set the active to the latest installed version of the package
         if let Some(version) = package.versions.keys().max() {
@@ -419,19 +405,17 @@ pub fn fix_missing_links(missing: Vec<PackageName>, register: &mut PackageRegist
 
     // Re-link all packages which have missing symlinks
     for package_name in &missing {
-        // TODO: Unexpected
-        let package = register.get_package(package_name)?;
+        let package = register.get_package(package_name).unexpected()?;
         let package_id = PackageId::new(package_name.clone(), package.active_version.clone());
 
-        // TODO: Unexpected
-        let package_version = register.get_package_version(&package_id)?;
+        let package_version = register.get_package_version(&package_id).unexpected()?;
 
         let install_path = package_version.install_path.clone();
         symlinker.unlink_package(register, package_name)?;
         symlinker.create_symlinks(&install_path, false)?;
 
         // Get package again mutable (because of borrowing issues)
-        let package = register.get_package_mut(package_name)?;
+        let package = register.get_package_mut(package_name).unexpected()?;
         package.symlinked = true;
     }
 
@@ -450,12 +434,10 @@ pub fn try_reinstall(packages: Vec<PackageId>, register: &mut PackageRegister, m
 /// Uninstalls a package and then reinstalls it.
 fn reinstall_package(package_id: &PackageId, register: &mut PackageRegister, manager: &RepositoryManager, config: &Config) -> Result<()> {
     // Figure out the active version
-    // TODO: Unexpected
-    let package = register.get_package(&package_id.name)?;
+    let package = register.get_package(&package_id.name).unexpected()?;
 
     // Gather dependents
-    // TODO: Unexpected
-    let package_version = register.get_package_version(package_id)?;
+    let package_version = register.get_package_version(package_id).unexpected()?;
     let dependents = package_version.dependents.clone();
 
     // Check if the package should be the active and symlinked package when installed
@@ -479,13 +461,11 @@ fn reinstall_package(package_id: &PackageId, register: &mut PackageRegister, man
 
     // Re-add package as dependent
     for dependent in &dependents {
-        // TODO: unexpected (at this point in the checks and fixes)
         let package_version = register.get_package_version_mut(dependent)?;
         package_version.dependencies.insert(package_id.clone());
     }
 
     // Add the dependents to the package
-    // TODO: Unexpected
     let package_version = register.get_package_version_mut(package_id)?;
     package_version.dependents = dependents;
 

@@ -13,7 +13,7 @@ use crate::{
     platforms::{permissions::error::PermissionError, symlink::SymlinkError},
     register::{error::RegisterError, metadata::error::LocalMetadataError},
     repositories::error::RepositoryError,
-    utils::{ioerror, tree::TreeError},
+    utils::{ioerror, tree::TreeError, unexpected_error::UnexpectedError},
 };
 
 /// The errors that occur during installation.
@@ -81,6 +81,9 @@ pub enum InstallerError {
     },
 
     // Wrapped custom errors
+    #[error(transparent)]
+    UnexpectedError(#[from] UnexpectedError),
+
     #[error("Cannot fetch package metadata from repository")]
     RepositoryError(#[from] RepositoryError),
 

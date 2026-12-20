@@ -14,7 +14,7 @@ use crate::{
     platforms::{permissions::error::PermissionError, symlink::SymlinkError},
     register::{error::RegisterError, metadata::error::LocalMetadataError},
     repositories::error::RepositoryError,
-    utils::ioerror,
+    utils::{ioerror, unexpected_error::UnexpectedError},
 };
 
 /// The errors that occur during verification.
@@ -30,6 +30,9 @@ pub enum VerifierError {
     UnreachableError {
         msg: String,
     },
+
+    #[error(transparent)]
+    UnexpectedError(#[from] UnexpectedError),
 
     #[error("Could not display issues")]
     DisplayError(#[from] DisplayError),

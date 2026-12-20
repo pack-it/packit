@@ -20,6 +20,7 @@ use crate::{
     utils::{
         ioerror::IOResultExt,
         tree::{DisplayNode, Node, Tree},
+        unexpected_error::Unexpected,
     },
 };
 
@@ -150,8 +151,11 @@ impl<'a> InstallTreeBuilder<'a> {
                 Some(install_meta) => install_meta,
                 None if node.get_label().install_type == InstallType::Installed => {
                     // Note that we expect the package to exist because the node has the `InstallType::Installed` label type
-                    let dependencies =
-                        &self.register.get_package_version(node.get_package_id()).expect("Expected package version to exist").dependencies;
+                    let dependencies = &self
+                        .register
+                        .get_package_version(node.get_package_id())
+                        .unexpected_with_msg("Expected package version to exist")?
+                        .dependencies;
                     for dependency in dependencies {
                         let new_node = Node::new(dependency.clone(), None, InstallLabel::new(InstallType::Installed, false));
                         let new_index = tree.add_node(node_index, new_node)?;

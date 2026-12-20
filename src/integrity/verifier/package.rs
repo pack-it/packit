@@ -48,7 +48,6 @@ pub fn check_alterations(packages: &Vec<PackageId>, register: &PackageRegister, 
 /// Returns true if the package was altered, false if not.
 fn check_package_alterations(package_id: &PackageId, register: &PackageRegister, config: &Config) -> Result<bool> {
     // Get the installed package from the register
-    // TODO: Unexpected
     let package_version = register.get_package_version(package_id)?;
 
     // Skip check if package was not installed from a prebuild
@@ -202,7 +201,6 @@ pub fn check_invalid_active(packages: &HashSet<PackageName>, register: &PackageR
 ///     - if the package version doesn't exist
 ///     - if the version specified in the register doesn't match the linked version
 fn check_invalid_package_active(package_name: &PackageName, register: &PackageRegister, config: &Config) -> Result<Option<PackageName>> {
-    // TODO: Unexpected
     let package = register.get_package(package_name)?;
 
     let active_directory = config.prefix_directory.join("active").join(package_name);
@@ -247,7 +245,6 @@ fn check_forbidden_package_link(package_id: &PackageId, register: &PackageRegist
         return Ok(None);
     }
 
-    // TODO: Unexpected
     let package = register.get_package(&package_id.name)?;
 
     if !package.symlinked {
@@ -278,7 +275,6 @@ pub fn check_missing_link(packages: &Vec<PackageId>, register: &PackageRegister,
 /// Returns false if the given package is not the active package or if the package shouldn't be symlinked.
 /// Returns true if symlinks are missing, false otherwise.
 fn check_missing_package_link(package_id: &PackageId, register: &PackageRegister, config: &Config) -> Result<bool> {
-    // TODO: Unexpected
     let package = register.get_package(&package_id.name)?;
 
     // Return early if the package is not the active version or if the packages shouldn't be symlinked
@@ -309,7 +305,6 @@ pub fn check_invalid_dependents(packages: &Vec<PackageId>, register: &PackageReg
 /// exist or a package which doesn't have the given package as a dependency.
 /// Returns a `Vec<(PackageId, PackageId)>`, with format `<child> : <dependent>`.
 fn check_invalid_package_dependents(package_id: &PackageId, register: &PackageRegister) -> Result<Vec<(PackageId, PackageId)>> {
-    // TODO: Unexpected
     let package_version = register.get_package_version(package_id)?;
     let mut invalid_dependents = Vec::new();
 
@@ -343,7 +338,6 @@ pub fn check_missing_dependents(packages: &Vec<PackageId>, register: &PackageReg
 
 /// Check for the given package if its dependencies have it as a dependent.
 fn check_missing_package_dependents(package_id: &PackageId, register: &PackageRegister) -> Result<Vec<(PackageId, PackageId)>> {
-    // TODO: Unexpected
     let package_version = register.get_package_version(package_id)?;
     let mut missing_dependents = Vec::new();
 
@@ -367,7 +361,6 @@ fn check_missing_package_dependents(package_id: &PackageId, register: &PackageRe
 pub fn check_missing_dependencies(packages: &Vec<PackageId>, register: &PackageRegister, config: &Config) -> Result<Option<Issue>> {
     let mut missing = Vec::new();
     for package_id in packages {
-        // TODO: Unexpected
         let package = register.get_package_version(package_id)?;
         missing.extend(missing_dependencies_impl(package, config)?);
     }
@@ -412,7 +405,6 @@ fn missing_dependencies_impl(package: &InstalledPackageVersion, config: &Config)
 pub fn check_invalid_dependencies(packages: &Vec<PackageId>, register: &PackageRegister, config: &Config) -> Result<Option<Issue>> {
     let mut invalid = Vec::new();
     for package_id in packages {
-        // TODO: Unexpected
         let package = register.get_package_version(package_id)?;
         invalid.extend(invalid_dependencies_impl(package, config)?);
     }
@@ -476,7 +468,6 @@ fn check_missing_package_dir_dependencies(
     config: &Config,
 ) -> Result<Vec<(PackageId, PackageId)>> {
     // If the package cannot be found we can't check dir dependencies issues
-    // TODO: Unexpected
     let package_version = register.get_package_version(package_id)?;
     let mut missing = Vec::new();
 
@@ -513,7 +504,6 @@ pub fn check_dependency_tree(packages: &Vec<PackageId>, register: &PackageRegist
 /// Checks the completeness of the dependency tree from a specific package.
 /// Returns a list of missing packages, can be empty if there are no packages missing from the tree.
 fn check_package_dependency_tree(package_id: &PackageId, register: &PackageRegister) -> Result<Vec<(PackageId, PackageId)>> {
-    // TODO: Unexpected
     let package = register.get_package_version(package_id)?;
 
     let mut missing = Vec::new();
@@ -578,7 +568,6 @@ fn check_package_test(package_id: &PackageId, register: &PackageRegister, config
     // Get installed dependencies
     let mut installed_dependencies = Vec::new();
     for dependency in &package_version.dependencies {
-        // TODO: Unexpected
         let installed_package_version = register.get_package_version(dependency)?;
         installed_dependencies.push(installed_package_version);
     }

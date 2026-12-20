@@ -157,7 +157,6 @@ fn check_invalid_dependencies_files(package_id: &PackageId, register: &PackageRe
     let mut invalid = Vec::new();
 
     // If the package cannot be found we can't check dir dependencies issues
-    // TODO: Unexpected
     let package_version = register.get_package_version(package_id)?;
 
     // Don't read the directory if the package has no dependencies

@@ -154,7 +154,9 @@ impl HandleCommand for InitArgs {
         let package_homepage = Some("https://github.com/pack-it/packit".into());
 
         // Add Packit to register
-        register.add_package_raw(installed_package_version, active, symlinked, package_description, package_homepage);
+        register
+            .add_package_raw(installed_package_version, active, symlinked, package_description, package_homepage)
+            .unwrap_or_exit(1);
 
         // Save register
         register
@@ -174,7 +176,7 @@ impl HandleCommand for InitArgs {
         );
 
         // Get the installed package from the register
-        // TODO
+        // TODO: fuzzy error
         let Ok(installed_package_version) = register.get_package_version_mut(&package_id) else {
             error!(msg: "Packit cannot be initialized: newly created register does not contain the Packit version");
             exit(1);
