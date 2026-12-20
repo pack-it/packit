@@ -215,7 +215,7 @@ impl UpdateArgs {
                 Err(RegisterError::PackageIdNotFound(package_id)) => not_found::register_package_version(&package_id, register),
                 Err(RegisterError::PackageNameNotFound(package_name)) => not_found::register_package(&package_name, register),
                 Err(e) => {
-                    error!(e, "An unexpected error occurred during the expansion of the given optional ids");
+                    error!(e, "An unexpected error occurred during the expansion of the given packages");
                     exit(1);
                 },
             },

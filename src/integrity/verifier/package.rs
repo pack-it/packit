@@ -15,7 +15,7 @@ use crate::{
     integrity::{
         Issue,
         error::{Result, VerifierError},
-        utils::{self, get_storage_packages},
+        utils,
     },
     packager,
     platforms::Target,
@@ -150,7 +150,7 @@ fn package_storage_is_consistent(package_id: &PackageId, config: &Config) -> Res
 /// As we would get all the packages from storage and then ignore unspecified packages (failing when no packages are specified by the user).
 /// Returns a register consistency issue or `None` if there are packages missing from the register.
 pub fn check_register_consistency(register: &PackageRegister, config: &Config) -> Result<Option<Issue>> {
-    let storage_packages = get_storage_packages(config)?;
+    let storage_packages = utils::get_storage_packages(config)?;
     let mut missing = HashSet::new();
     for package_id in storage_packages {
         // Check if the package version also exists in the register, if not add it to missing

@@ -329,11 +329,10 @@ impl PackageRegister {
                 continue;
             }
 
-            if self.get_package(&optional_id.name).is_none() {
+            let Some(package) = self.get_package(&optional_id.name) else {
                 return Err(RegisterError::PackageNameNotFound(optional_id.name.clone()));
-            }
+            };
 
-            let package = self.get_package(&optional_id.name).unwrap();
             package.versions.keys().for_each(|v| package_ids.push(PackageId::new(optional_id.name.clone(), v.clone())));
         }
 

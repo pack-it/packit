@@ -27,7 +27,7 @@ Each check returns an issue which is then passed along to the repairer.
 The following categories of checks exist:
 - **Initial**: Checks critical features of Packit, happens before all other checks (Config.toml, permissions, etc)
 - **General**: Checks Packit, but doesn't need the installed packages
-- **Package**: Does checks for the installed packages
+- **Package**: Checks the installed packages
 
 ## All checks
 This is a list of checks which are currently implemented in the verifier. With a type and a short explanation for each check. These checks are listed in their execution [order](#order). 

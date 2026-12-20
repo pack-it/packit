@@ -6,8 +6,7 @@ pub mod metadata;
 mod repairer;
 mod toml_repairer;
 mod utils;
-pub mod verifier;
-mod verifier_checks;
+mod verifier;
 
 pub use issue::Issue;
 

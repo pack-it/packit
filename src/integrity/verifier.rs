@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
+mod general;
+mod initial;
+mod package;
+
 use crate::{
     cli::display::logging::{debug, warning},
     config::Config,
@@ -7,7 +11,7 @@ use crate::{
         Issue,
         checks::{CHECKS, Check, INITIAL_CHECKS},
         error::{Result, VerifierError},
-        repairer, verifier_checks,
+        repairer,
     },
     register::package_register::PackageRegister,
     repositories::manager::RepositoryManager,
@@ -48,7 +52,7 @@ impl Verifier {
 
         debug!("Performing check '{check:?}'");
 
-        let issue = self.match_check(check)?;
+        let issue = self.execute_check(check)?;
 
         if issue.is_some() {
             self.issues_found += 1;
@@ -59,13 +63,13 @@ impl Verifier {
 
     /// Matches the check type and executes the corresponding check.
     /// Returns an `Issue` if an issue is found, `None` otherwise.
-    fn match_check(&mut self, check: &Check) -> Result<Option<Issue>> {
+    fn execute_check(&mut self, check: &Check) -> Result<Option<Issue>> {
         match check {
-            Check::Permissions => return verifier_checks::initial::check_permissions(),
-            Check::ConfigExistence => return verifier_checks::initial::check_config_existence(),
-            Check::ConfigSyntax => return verifier_checks::initial::check_config_syntax(),
-            Check::RegisterExistence => return verifier_checks::initial::check_register_existence(),
-            Check::RegisterSyntax => return verifier_checks::initial::check_register_syntax(),
+            Check::Permissions => return initial::check_permissions(),
+            Check::ConfigExistence => return initial::check_config_existence(),
+            Check::ConfigSyntax => return initial::check_config_syntax(),
+            Check::RegisterExistence => return initial::check_register_existence(),
+            Check::RegisterSyntax => return initial::check_register_syntax(),
 
             _ => {},
         };
@@ -81,28 +85,28 @@ impl Verifier {
         let config = Config::from(&Config::get_default_path())?;
         let register_dir = PackageRegister::get_path(&config.prefix_directory);
         let register = PackageRegister::from(&register_dir)?;
-        let packages = self.get_packages(&register)?;
+        self.update_packages(&register)?;
 
         match check {
-            Check::StrayDirectory => verifier_checks::general::check_stray_directories(&config),
-            Check::RegisterConsistency => verifier_checks::package::check_register_consistency(&register, &config),
-            Check::StorageConsistency => verifier_checks::package::check_storage_consistency(packages, &config),
-            Check::LocalMetadataExistence => verifier_checks::package::check_local_metadata_existence(packages, &config),
-            Check::ForbiddenLink => verifier_checks::package::check_forbidden_link(packages, &register, &config),
-            Check::MissingLink => verifier_checks::package::check_missing_link(packages, &register, &config),
+            Check::StrayDirectory => general::check_stray_directories(&config),
+            Check::RegisterConsistency => package::check_register_consistency(&register, &config),
+            Check::StorageConsistency => package::check_storage_consistency(&self.expanded_ids, &config),
+            Check::LocalMetadataExistence => package::check_local_metadata_existence(&self.expanded_ids, &config),
+            Check::ForbiddenLink => package::check_forbidden_link(&self.expanded_ids, &register, &config),
+            Check::MissingLink => package::check_missing_link(&self.expanded_ids, &register, &config),
             Check::InvalidActive => {
-                verifier_checks::package::check_invalid_active(&packages.iter().map(|p| p.name.clone()).collect(), &register, &config)
+                package::check_invalid_active(&self.expanded_ids.iter().map(|p| p.name.clone()).collect(), &register, &config)
             },
-            Check::MissingDependencies => verifier_checks::package::check_missing_dependencies(packages, &register, &config),
-            Check::InvalidDependencies => verifier_checks::package::check_invalid_dependencies(packages, &register, &config),
-            Check::MissingDependents => Ok(verifier_checks::package::check_missing_dependents(packages, &register)),
-            Check::InvalidDependents => Ok(verifier_checks::package::check_invalid_dependents(packages, &register)),
-            Check::DependencyTree => Ok(verifier_checks::package::check_dependency_tree(packages, &register)),
-            Check::MissingDependencySymlinks => verifier_checks::package::check_missing_dir_dependencies(packages, &register, &config),
-            Check::InvalidFiles => verifier_checks::general::check_invalid_files(packages, &register, &config),
-            Check::Alterations => verifier_checks::package::check_alterations(packages, &register, &config),
-            Check::Test => verifier_checks::package::check_test(packages, &register, &config),
-            Check::PackitGroup => verifier_checks::general::check_packit_group(&config),
+            Check::MissingDependencies => package::check_missing_dependencies(&self.expanded_ids, &register, &config),
+            Check::InvalidDependencies => package::check_invalid_dependencies(&self.expanded_ids, &register, &config),
+            Check::MissingDependents => Ok(package::check_missing_dependents(&self.expanded_ids, &register)),
+            Check::InvalidDependents => Ok(package::check_invalid_dependents(&self.expanded_ids, &register)),
+            Check::DependencyTree => Ok(package::check_dependency_tree(&self.expanded_ids, &register)),
+            Check::MissingDependencySymlinks => package::check_missing_dir_dependencies(&self.expanded_ids, &register, &config),
+            Check::InvalidFiles => general::check_invalid_files(&self.expanded_ids, &register, &config),
+            Check::Alterations => package::check_alterations(&self.expanded_ids, &register, &config),
+            Check::Test => package::check_test(&self.expanded_ids, &register, &config),
+            Check::PackitGroup => general::check_packit_group(&config),
 
             _ => Err(VerifierError::UnreachableError {
                 msg: "The given check has not been implemented".to_string(),
@@ -163,23 +167,22 @@ impl Verifier {
         Ok(())
     }
 
-    /// Gets the packages that should be checked, if no packages were given it will get them with the register.
+    /// Updates the packages that should be checked, if no packages were given it will use all packages from the register.
     /// Note that we don't know if the register has been adjusted, so we need to get it for every check.
     /// Also note that we use the register to get the packages. The `RegisterConsistency` check has to have run
     /// before this, so all possible found packages are in the register and checked in other following checks that
     /// need the packages.
-    fn get_packages(&mut self, register: &PackageRegister) -> Result<&Vec<PackageId>> {
+    fn update_packages(&mut self, register: &PackageRegister) -> Result<()> {
         if self.optional_ids.is_empty() {
-            // First set the field, so we can return a reference
             self.expanded_ids = register.iterate_all().map(|p| p.package_id.clone()).collect();
-            return Ok(&self.expanded_ids);
+            return Ok(());
         }
 
         if self.expanded_ids.is_empty() {
             self.expanded_ids = register.expand_optional_ids(&self.optional_ids)?;
         };
 
-        Ok(&self.expanded_ids)
+        Ok(())
     }
 
     /// Get the number of issues found.

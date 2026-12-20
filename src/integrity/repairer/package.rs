@@ -10,7 +10,7 @@ use crate::{
     },
     integrity::{
         error::{Result, VerifierError},
-        utils::{self, get_storage_packages},
+        utils,
     },
     packager,
     platforms::{
@@ -110,7 +110,7 @@ pub fn fix_inconsistent_register(
     config: &Config,
     manager: &RepositoryManager,
 ) -> Result<()> {
-    let storage_packages = get_storage_packages(config)?;
+    let storage_packages = utils::get_storage_packages(config)?;
     let package_directory = config.prefix_directory.join("packages");
     for package_id in &missing {
         // Skip if the package already exists in the register (from recursive step)
