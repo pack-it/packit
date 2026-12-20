@@ -139,6 +139,11 @@ impl VersionIntervals {
     /// Checks if this and another version interval overlap with each other.
     /// Returns true if it does overlap, false otherwise.
     pub fn overlaps(&self, version_intervals: &Self) -> bool {
+        // Empty bounds cover all versions
+        if self.is_empty() || version_intervals.is_empty() {
+            return true;
+        }
+
         for self_bound in &self.version_bounds {
             for other_bound in &version_intervals.version_bounds {
                 if self_bound.overlaps(other_bound) {
@@ -239,7 +244,7 @@ pub mod tests {
             version_bounds: Vec::new(),
         };
 
-        version_intervals.covers(&create_version("0.0.0"));
+        assert!(version_intervals.covers(&create_version("0.0.0")));
     }
 
     #[test]
@@ -269,5 +274,46 @@ pub mod tests {
         assert!(!version_intervals.covers(&create_version("6.6")));
         assert!(!version_intervals.covers(&create_version("7.10")));
         assert!(!version_intervals.covers(&create_version("8")));
+    }
+
+    #[test]
+    fn empty_overlaps() {
+        let version_intervals = VersionIntervals {
+            version_bounds: Vec::new(),
+        };
+        let other_version_intervals = VersionIntervals {
+            version_bounds: Vec::new(),
+        };
+
+        assert!(version_intervals.overlaps(&other_version_intervals));
+    }
+
+    #[test]
+    fn single_overlaps() {
+        let version_intervals_str = "<6.6|6.7|6.8-7.10|>8";
+        let version_intervals = create_version_intervals(version_intervals_str);
+        let other_version_intervals = create_version_intervals("6.9");
+
+        assert!(version_intervals.overlaps(&other_version_intervals));
+    }
+
+    #[test]
+    fn range_overlaps() {
+        let version_intervals_str = "<=4|4.5|5-6|>=10.1";
+        let version_intervals = create_version_intervals(version_intervals_str);
+        let other_version_intervals_str = "<6.6|6.7|6.8-7.10|>8";
+        let other_version_intervals = create_version_intervals(other_version_intervals_str);
+
+        assert!(version_intervals.overlaps(&other_version_intervals));
+    }
+
+    #[test]
+    fn no_overlaps() {
+        let version_intervals_str = "<6.6|6.7|6.8-7.10|>8";
+        let version_intervals = create_version_intervals(version_intervals_str);
+        let other_version_intervals_str = "7.11-7.30";
+        let other_version_intervals = create_version_intervals(other_version_intervals_str);
+
+        assert!(!version_intervals.overlaps(&other_version_intervals));
     }
 }

@@ -37,7 +37,7 @@ impl<'de> Deserialize<'de> for PackageCompatibility {
             }
 
             // Parse entries with a `TargetBounds` key
-            let target = TargetBounds::from_str(&key).unwrap();
+            let target = TargetBounds::from_str(&key).map_err(de::Error::custom)?;
             let value = deserialize_compatibility_map(value)?;
 
             validate_compatibility_map(&value)?;
@@ -90,4 +90,31 @@ where
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+pub mod tests {
+    use crate::installer::types::version_intervals_test::create_version_intervals;
+
+    use super::*;
+
+    #[test]
+    fn single_overlap() {
+        let compatibility_map = HashMap::from([
+            (1, create_version_intervals("<6.6|6.7|6.8-7.10|>8")),
+            (2, create_version_intervals("6.9")),
+        ]);
+
+        assert!(validate_compatibility_map::<serde::de::value::Error>(&compatibility_map).is_err());
+    }
+
+    #[test]
+    fn no_overlap() {
+        let compatibility_map = HashMap::from([
+            (1, create_version_intervals("<6.6|6.7|6.8-7.10|>8")),
+            (2, create_version_intervals("7.11-7.30")),
+        ]);
+
+        assert!(validate_compatibility_map::<serde::de::value::Error>(&compatibility_map).is_ok());
+    }
 }
