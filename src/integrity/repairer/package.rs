@@ -112,7 +112,12 @@ pub fn fix_inconsistent_register(
 ) -> Result<()> {
     let storage_packages = utils::get_storage_packages(config)?;
     let package_directory = config.prefix_directory.join("packages");
-    for package_id in &missing {
+
+    // Sort the missing packages by version descending, because the latest version needs to be the active version
+    let mut sorted_missing: Vec<PackageId> = missing.into_iter().collect();
+    sorted_missing.sort_by(|x, y| x.version.cmp(&y.version).reverse());
+
+    for package_id in &sorted_missing {
         // Skip if the package already exists in the register (from recursive step)
         if register.get_package_version(package_id).is_some() {
             continue;
@@ -128,7 +133,8 @@ pub fn fix_inconsistent_register(
         // Note that if the register lists one version and the active directory lists another the `InvalidActive` check will catch this.
         // Otherwise we can check the active and symlink directories for clues.
         // Also note that it could be possible for two package versions to be present but both not in the register.
-        // This will result in the first processed/fixed package to be active.
+        // This will result in the first processed/fixed package to be active, which will be the latest version,
+        // because the missing packages are sorted.
         let (active, symlinked) = match register.get_package(&package_id.name) {
             Some(package) if package.active_version != package_id.version => (false, false),
             Some(package) => (true, package.symlinked),
