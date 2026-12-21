@@ -49,6 +49,7 @@ pub struct Patch {
     pub checksum: Checksum,
     pub apply_in: Option<String>,
 }
+
 impl Source {
     /// Gets all patches of the source, sorted by id.
     pub fn get_sorted_patches(&self) -> Vec<(u32, &Patch)> {

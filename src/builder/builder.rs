@@ -219,7 +219,7 @@ impl<'a> Builder<'a> {
         Ok(())
     }
 
-    /// Downloads and write the given source to the given destination directory.
+    /// Downloads and writes the given source to the given destination directory.
     /// Applies specified patches and checks for file path escapes.
     fn download_write_source(
         &self,

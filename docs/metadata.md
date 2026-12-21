@@ -94,7 +94,7 @@ See the tables below for all different fields, look at [Target fields](#target-f
 ### Sources & assets
 The targets.toml file can contain one or more sources, specified in the following format. When multiple sources are defined, they need to be named.
 
-The same format is also used for the concept of assets. Assets are extra sources that need to be download alongside the main source. Assets are always named and referenced by its name.
+The same format is also used for assets. Assets are extra sources that need to be download alongside the main source. Assets are always named and referenced by its name.
 
 | Field              | Explanation                                                                                                  |
 | ------------------ | ------------------------------------------------------------------------------------------------------------ |
