@@ -10,6 +10,4 @@ mod verifier;
 
 pub use issue::Issue;
 
-pub use repairer::Repairer;
-
 pub use verifier::Verifier;

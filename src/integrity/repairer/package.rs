@@ -10,7 +10,7 @@ use crate::{
     },
     integrity::{
         error::{Result, VerifierError},
-        utils::get_storage_packages,
+        utils,
     },
     packager,
     platforms::{
@@ -102,17 +102,22 @@ pub fn fix_inconsistent_storage(
 }
 
 /// Fixes an inconsistent register by gathering still existing data from the Packit directories.
+/// Note that this fix depends on working symlinks, which is still yet to be checked at this point.
+/// Therefore we can only use them if they exist, otherwise a sensible default has to be used instead.
 pub fn fix_inconsistent_register(
     missing: HashSet<PackageId>,
     register: &mut PackageRegister,
     config: &Config,
     manager: &RepositoryManager,
 ) -> Result<()> {
-    let storage_packages = get_storage_packages(config)?;
-    let active_directory = config.prefix_directory.join("active");
-    let bin_directory = config.prefix_directory.join("bin");
+    let storage_packages = utils::get_storage_packages(config)?;
     let package_directory = config.prefix_directory.join("packages");
-    for package_id in &missing {
+
+    // Sort the missing packages by version descending, because the latest version needs to be the active version
+    let mut sorted_missing: Vec<PackageId> = missing.into_iter().collect();
+    sorted_missing.sort_by(|x, y| x.version.cmp(&y.version).reverse());
+
+    for package_id in &sorted_missing {
         // Skip if the package already exists in the register (from recursive step)
         if register.get_package_version(package_id).is_some() {
             continue;
@@ -123,17 +128,20 @@ pub fn fix_inconsistent_register(
         let (repository_id, _, package_version_meta) = manager.read_package_and_version(&package_id.clone().into(), &Target::current())?;
         let used_prebuild = used_prebuild(manager, &repository_id, package_id, &package_version_meta, install_path)?;
 
-        // Figure out the active version
-        let active_link_path = active_directory.join(&package_id.name);
-        let active_target = fs::read_link(&active_link_path).err_with_path("read link", active_link_path)?;
-        let target_name = active_target.file_name().ok_or(VerifierError::InvalidSymlink)?;
-        let version = Version::from_str(target_name.to_str().ok_or(VerifierError::InvalidUnicodeError)?)?;
+        // First check if the register already lists another version of the package as the active version.
+        // If this is the case the state has to be (false, false).
+        // Note that if the register lists one version and the active directory lists another the `InvalidActive` check will catch this.
+        // Otherwise we can check the active and symlink directories for clues.
+        // Also note that it could be possible for two package versions to be present but both not in the register.
+        // This will result in the first processed/fixed package to be active, which will be the latest version,
+        // because the missing packages are sorted.
+        let (active, symlinked) = match register.get_package(&package_id.name) {
+            Some(package) if package.active_version != package_id.version => (false, false),
+            Some(package) => (true, package.symlinked),
 
-        // Check if the package is the active package version
-        let active = package_id.version == version;
-
-        // Figure out if symlinked
-        let symlinked = fs::symlink_metadata(bin_directory.join(&package_id.name)).is_ok();
+            // If any of the operation fails the default is used (true, true)
+            _ => determine_package_state(config, package_id).unwrap_or((true, true)),
+        };
 
         // Get information with the manager
         // Note that this information is valid, but not necessarily the same as before the issue arose
@@ -165,6 +173,31 @@ pub fn fix_inconsistent_register(
     }
 
     Ok(())
+}
+
+/// Tries to determine the active and symlinked state of the package.
+/// We try to read the active directory symlinks to determine if the package was active.
+/// We try to use the symlinks in the symlink directories to determine if the package was symlinked.
+/// Returns `None` if errors occur.
+fn determine_package_state(config: &Config, package_id: &PackageId) -> Option<(bool, bool)> {
+    let active_directory = config.prefix_directory.join("active");
+
+    // Figure out the active version
+    let active_link_path = active_directory.join(&package_id.name);
+    let active_target = fs::read_link(&active_link_path).ok()?;
+    let target_name = active_target.file_name()?;
+    let version = Version::from_str(target_name.to_str()?).ok()?;
+
+    // Check if the package is the active package version
+    let active = package_id.version == version;
+
+    // Only symlink the package if it's the active
+    let symlinked = match active {
+        true => false,
+        false => utils::is_package_symlinked(package_id, config).unwrap_or(false),
+    };
+
+    Some((active, symlinked))
 }
 
 /// Helper function to check if a prebuild was used to install the given package.

@@ -20,11 +20,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Test scripts now also use a managed environment like the build environment.
 - Build and test scripts now have the package `bin` directory in their `PATH`.
 - The automatic license detection in the builder now skips symlinks to files that were already included.
+- Refactor of the verifier so that it does the checks in sequence instead of tree based.
 
 ### Fixed
 - Fix `LocalMetadataExistence` verifier fix not updating the last refresh and update state in the register.
 - Fix OS version detection not extracting the Linux kernel version correctly.
 - Fix hanging scripts when Packit receives stdin.
+- Fix the verifier not updating the in memory Packit files every iteration.
 
 
 ## [v0.0.5](https://github.com/pack-it/packit/compare/0.0.4...0.0.5) - 2026-09-21

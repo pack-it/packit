@@ -314,6 +314,31 @@ impl PackageRegister {
         latest
     }
 
+    /// Expands all the optional ids to package ids.
+    /// Returns a list of `PackageId`.
+    /// Returns a `PackageIdNotFound` or `PackageNameNotFound` error if the given optional id doesn't exist in the register.
+    pub fn expand_optional_ids(&self, packages: &[OptionalPackageId]) -> Result<Vec<PackageId>> {
+        let mut package_ids = Vec::new();
+        for optional_id in packages {
+            if let Some(package_id) = optional_id.versioned() {
+                if self.get_package_version(&package_id).is_none() {
+                    return Err(RegisterError::PackageIdNotFound(package_id));
+                }
+
+                package_ids.push(package_id);
+                continue;
+            }
+
+            let Some(package) = self.get_package(&optional_id.name) else {
+                return Err(RegisterError::PackageNameNotFound(optional_id.name.clone()));
+            };
+
+            package.versions.keys().for_each(|v| package_ids.push(PackageId::new(optional_id.name.clone(), v.clone())));
+        }
+
+        Ok(package_ids)
+    }
+
     /// Returns the set of all repository names that were used for the installed packages.
     pub fn get_repository_names(&self) -> HashSet<&String> {
         self.iterate_all().map(|v| &v.metadata_repository_name).collect()
@@ -345,6 +370,7 @@ pub mod tests {
     use std::str::FromStr;
 
     use crate::installer::types::VersionIntervals;
+    use crate::installer::types::optional_id_tests::create_optional_id;
     use crate::installer::types::{
         dependency_tests::create_dependency, package_id_tests::create_package_id, package_name_tests::create_package_name,
     };
@@ -656,5 +682,80 @@ pub mod tests {
         let package_ids: Vec<PackageId> = register.get_all_package_versions_mut(&package_f).iter().map(|p| p.package_id.clone()).collect();
         assert!(package_ids.contains(&create_package_id("f@5")));
         assert!(package_ids.contains(&create_package_id("f@6")));
+    }
+
+    #[test]
+    fn expand_package_name_not_found() {
+        let register = create_register();
+        let optional_id_1 = create_optional_id("notexist");
+        let optional_id_2 = create_optional_id("a");
+
+        let result = register.expand_optional_ids(&[optional_id_1.clone(), optional_id_2]);
+        assert!(result.is_err());
+        if let Some(err) = result.err() {
+            assert!(matches!(err, RegisterError::PackageNameNotFound(name) if name == optional_id_1.name));
+        }
+    }
+
+    #[test]
+    fn expand_package_id_not_found() {
+        let register = create_register();
+        let optional_id_1 = create_optional_id("notexist@4");
+        let optional_id_2 = create_optional_id("a@3.4.0");
+        let optional_id_3 = create_optional_id("a@3.4.1");
+
+        let result = register.expand_optional_ids(&[optional_id_1.clone(), optional_id_3.clone()]);
+        assert!(result.is_err());
+        if let Some(err) = result.err() {
+            assert!(matches!(err, RegisterError::PackageIdNotFound(id) if id == optional_id_1.versioned().unwrap()));
+        }
+
+        let result = register.expand_optional_ids(&[optional_id_2.clone(), optional_id_3]);
+        assert!(result.is_err());
+        if let Some(err) = result.err() {
+            assert!(matches!(err, RegisterError::PackageIdNotFound(id) if id == optional_id_2.versioned().unwrap()));
+        }
+    }
+
+    #[test]
+    fn expand_package_name() {
+        let register = create_register();
+        let optional_id_a = create_optional_id("a");
+        let optional_id_f = create_optional_id("f");
+        let package_id_a = create_package_id("a@3.4.1");
+        let package_id_f1 = create_package_id("f@5");
+        let package_id_f2 = create_package_id("f@6");
+
+        let result = register.expand_optional_ids(&[optional_id_a.clone(), optional_id_f]);
+        let expanded: HashSet<PackageId> = result.expect("Expected Ok result").into_iter().collect();
+        let expected_result = vec![package_id_a, package_id_f1, package_id_f2].into_iter().collect();
+        assert_eq!(expanded, expected_result);
+    }
+
+    #[test]
+    fn expand_package_id() {
+        let register = create_register();
+        let optional_id_a = create_optional_id("a@3.4.1");
+        let optional_id_f = create_optional_id("f@5");
+
+        let result = register.expand_optional_ids(&[optional_id_a.clone(), optional_id_f.clone()]);
+        let expanded: HashSet<PackageId> = result.expect("Expected Ok result").into_iter().collect();
+        let expected_result = vec![optional_id_a.versioned().unwrap(), optional_id_f.versioned().unwrap()].into_iter().collect();
+        assert_eq!(expanded, expected_result);
+    }
+
+    #[test]
+    fn expand_mix() {
+        let register = create_register();
+        let optional_id_a = create_optional_id("a@3.4.1");
+        let optional_id_f = create_optional_id("f");
+        let package_id_a = create_package_id("a@3.4.1");
+        let package_id_f1 = create_package_id("f@5");
+        let package_id_f2 = create_package_id("f@6");
+
+        let result = register.expand_optional_ids(&[optional_id_a.clone(), optional_id_f]);
+        let expanded: HashSet<PackageId> = result.expect("Expected Ok result").into_iter().collect();
+        let expected_result = vec![package_id_a, package_id_f1, package_id_f2].into_iter().collect();
+        assert_eq!(expanded, expected_result);
     }
 }

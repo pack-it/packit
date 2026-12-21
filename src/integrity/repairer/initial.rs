@@ -12,7 +12,7 @@ use crate::{
     cli::display::{QuestionResponse, ask_user, ask_user_input},
     config::{Config, EditableConfig, Repository},
     installer::types::{PackageName, Version},
-    integrity::{error::Result, repairer::package, toml_repairer, utils::get_storage_packages},
+    integrity::{error::Result, repairer::package, toml_repairer, utils},
     platforms::{
         DEFAULT_PREFIX,
         permissions::{does_packit_group_exist, set_packit_permissions},
@@ -266,7 +266,7 @@ pub fn fix_missing_register() -> Result<()> {
     // Note that the config can be used, because the check for a missing register depends on the config checks
     let config = Config::from(&Config::get_default_path())?;
     let mut register = PackageRegister::new_empty();
-    let missing_packages = get_storage_packages(&config)?;
+    let missing_packages = utils::get_storage_packages(&config)?;
     let manager = RepositoryManager::new(&config);
     package::fix_inconsistent_register(missing_packages, &mut register, &config, &manager)?;
     register.save_to(&PackageRegister::get_path(&config.prefix_directory))?;
@@ -331,7 +331,7 @@ pub fn fix_broken_register() -> Result<()> {
 }
 
 /// Fix unwritable directories by setting the permissions again.
-pub fn fix_unwritable_directories(directories: HashSet<PathBuf>) -> Result<()> {
+pub fn fix_unwritable_directories(directories: &HashSet<PathBuf>) -> Result<()> {
     // Check for multiuser, prompt the user if the config doesn't work
     let multiuser = match Config::from(&Config::get_default_path()) {
         Ok(config) => config.multiuser,
@@ -343,7 +343,7 @@ pub fn fix_unwritable_directories(directories: HashSet<PathBuf>) -> Result<()> {
 
     // Set permissions for all unwritable directories
     for directory in directories {
-        set_packit_permissions(&directory, multiuser, false)?;
+        set_packit_permissions(directory, multiuser, false)?;
     }
 
     Ok(())
