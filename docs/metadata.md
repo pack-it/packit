@@ -8,7 +8,7 @@ This file explains the Packit metadata repository structure and shows some examp
 - [`package.toml`](#packagetoml)
 - [`targets.toml`](#targetstoml)
     - [Global fields](#global-fields)
-    - [Sources](#sources)
+    - [Sources & assets](#sources--assets)
         - [Example](#example)
         - [Sources directory](#sources-directory)
     - [Patches](#patches)
@@ -91,8 +91,10 @@ See the tables below for all different fields, look at [Target fields](#target-f
 
 > Note that for the `license` field we try to be as accurate as possible. However sometimes the specific version of a license can be difficult to find, so it could be wrong. In such a case please create an issue on Packit.
 
-### Sources
+### Sources & assets
 The targets.toml file can contain one or more sources, specified in the following format. When multiple sources are defined, they need to be named.
+
+The same format is also used for assets. Assets are extra sources that need to be download alongside the main source. Assets are always named and referenced by its name.
 
 | Field              | Explanation                                                                                                  |
 | ------------------ | ------------------------------------------------------------------------------------------------------------ |
@@ -118,10 +120,15 @@ size = 87625
 url = "https://some-package/windows-version/4.3.tar.gz"
 checksum = "8719374f5a0e8089cd8bf3960d46c6b236d45217509cd07cc6931b41f91b55af"
 size = 89825
+
+[assets.extra]
+url = "https://some-package/extra-data/data.tar.gz"
+checksum = "bed5374f5a0e80896ec3ab7160d46c6b236d45217509cd07cc6931b41f91b55af"
+size = 1263
 ```
 
 #### Sources directory
-As of Packit version 0.0.6 metadata repositories can contain source files inside of the `sources` directory. This feature is meant to support for offline integration tests and might also proof helpful for repository setups in air-gapped systems. It is not meant as a place to distribute packages.
+As of Packit version 0.0.6 metadata repositories can contain source files inside of the `sources` directory. This feature is meant to support for offline integration tests and might also proof helpful for repository setups in air-gapped systems. It is not meant as a place to distribute packages. Assets can be placed in the same directory.
 
 ### Patches
 The `patches` field in a source is specified in the following format. Patches are indexed with a number, so the first patch is specified by key `patches.0`.
@@ -177,6 +184,7 @@ Targets are specified as `[targets.<bounds>]`, where bounds specify the supporte
 | `postinstall_notice`            | If a notice is present on both the version and the target, both notices are shown, with the version notice first and the target-specific notice after it.|
 | `script_args`                   | A table of key-value pairs containing arguments passed to scripts, additional to the args defined in the global field. |
 | `source`                        | Defines which source to use, required when multiple sources are defined.             |
+| `assets`                        | Defines which assets need to be downloaded for the target.                           |
 | `external_test_files`           | A list of external test files that are needed for executing the test script for this target, additional to the files specified in the global field. These files are automatically downloaded. |
 
 ### Available requirements

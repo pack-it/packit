@@ -28,7 +28,7 @@ After each package installation the permissions of the package files are set. Th
 Once the entire installation is done the build dependencies are removed. It is possible to skip this with use of the [`--keep-build`](./commands/install.md#--keep-build) flag.
 
 ## Building from source
-The builder starts by downloading the source files, which it then unpacks into a temporary directory. If [patches](./metadata.md#patches) are specified in the metadata, those will be applied according to their order. After this the [build environment](./build-env.md) is created based on the dependencies and requirements of the package. If [script arguments](./metadata.md#script-environment) are defined in the metadata those will be constructed and added to the environment.
+The builder starts by downloading the source files, which it then unpacks into a temporary directory. If [patches](./metadata.md#patches) are specified in the metadata, those will be applied according to their order. Inside this temporary directory the source is downloaded to the `source` directory, and any downloaded assets to the `asset_<asset-name>` directory. After this the [build environment](./build-env.md) is created based on the dependencies and requirements of the package. If [script arguments](./metadata.md#script-environment) are defined in the metadata those will be constructed and added to the environment.
 
 At this point the build script of the package can be run. Afterwards the exit status is checked and returned in case of an error. If[`--pause-build`](./commands/install.md#--pause-build) is specified the builder pauses until the user chooses to continue.
 

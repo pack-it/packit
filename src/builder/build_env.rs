@@ -36,6 +36,7 @@ pub struct BuildEnv<'a> {
     build_dependencies: Vec<&'a InstalledPackageVersion>,
     install_path: &'a Path,
     build_requirements: &'a Vec<Requirement>,
+    build_directory: &'a Path,
 }
 
 impl<'a> TryInto<Environment> for BuildEnv<'a> {
@@ -51,9 +52,12 @@ impl<'a> TryInto<Environment> for BuildEnv<'a> {
         )
         .try_into()?;
 
+        let build_directory_path = ScriptEnv::path_to_string(self.build_directory, "PACKIT_BUILD_DIR_PATH")?;
+
         // TODO: maybe also sandbox TMPDIR variable
         // TODO: maybe use active version path instead of real version path for all dependencies
         env.insert_vars(HashMap::from([
+            ("PACKIT_BUILD_DIR_PATH", build_directory_path),
             ("PKG_CONFIG_PATH", self.create_pkg_config_path()?),
             ("PKG_CONFIG_LIBDIR", "".into()),
             ("CMAKE_PREFIX_PATH", self.create_cmake_prefix_path()?),
@@ -91,12 +95,14 @@ impl<'a> BuildEnv<'a> {
         build_dependencies: Vec<&'a InstalledPackageVersion>,
         install_path: &'a Path,
         build_requirements: &'a Vec<Requirement>,
+        build_directory: &'a Path,
     ) -> Self {
         Self {
             dependencies,
             build_dependencies,
             install_path,
             build_requirements,
+            build_directory,
         }
     }
 

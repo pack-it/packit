@@ -9,8 +9,7 @@ use thiserror::Error;
 use zip::ZipArchive;
 
 use crate::{
-    cli::display::{ReaderWithProgress, styled::Styled},
-    installer::types::PackageName,
+    cli::display::ReaderWithProgress,
     utils::{
         io,
         ioerror::{self, IOResultExt},
@@ -61,7 +60,7 @@ impl ArchiveExtension {
 
 // Unpacks files and saves them to the provided destination directory.
 pub fn unpack<P: AsRef<Path>>(
-    package: &PackageName,
+    archive_description: &str,
     extension: ArchiveExtension,
     bytes: Bytes,
     destination_directory: P,
@@ -71,7 +70,7 @@ pub fn unpack<P: AsRef<Path>>(
     let cursor = Cursor::new(bytes);
 
     // Initialize progress bar
-    let bar_prefix = format!("Unpacking {}", package.style());
+    let bar_prefix = format!("Unpacking {archive_description}");
     let reader = ReaderWithProgress::new(cursor, size as u64, bar_prefix);
 
     match extension {
