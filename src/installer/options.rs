@@ -10,6 +10,7 @@ pub struct InstallerOptions {
     pub verbose: bool,
     pub skip_test: bool,
     pub execute_build_test: bool,
+    pub skip_rollback: bool,
     pub pause_build: bool,
 }
 
@@ -24,6 +25,7 @@ impl Default for InstallerOptions {
             verbose: false,
             skip_test: false,
             execute_build_test: false,
+            skip_rollback: false,
             pause_build: false,
         }
     }
@@ -69,6 +71,12 @@ impl InstallerOptions {
     /// Sets the `execute_build_test` field.
     pub fn execute_build_test(mut self, execute: bool) -> Self {
         self.execute_build_test = execute;
+        self
+    }
+
+    /// Sets the `skip_rollback` field.
+    pub fn skip_rollback(mut self, skip: bool) -> Self {
+        self.skip_rollback = skip;
         self
     }
 
