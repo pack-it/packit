@@ -63,6 +63,10 @@ pub struct InstallArgs {
     #[arg(long, default_value = "false")]
     execute_build_test: bool,
 
+    /// True to skip the rollback for failed installations
+    #[arg(long, default_value = "false")]
+    skip_rollback: bool,
+
     /// True to pause the install after the build is completed (to debug builds)
     #[arg(long, default_value = "false")]
     pause_build: bool,
@@ -122,6 +126,7 @@ impl HandleCommand for InstallArgs {
             .verbose(self.verbose)
             .execute_build_test(self.execute_build_test)
             .skip_test(self.skip_test)
+            .skip_rollback(self.skip_rollback)
             .pause_build(self.pause_build);
         let mut installer = Installer::new(&config, &mut register, &manager, installer_options);
 

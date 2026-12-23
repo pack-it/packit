@@ -51,5 +51,8 @@ The `--execute-build-test` flag can be used to execute the package's build tests
 
 Note that this is different from `--skip-test`.
 
+### `--skip-rollback`
+This flag is mostly used during development of Packit. When `--skip-rollback` is specified Packit does not execute the [rollback](../installation-process.md#failed-installation) function, making it easier to debug failed builds in some cases.
+
 ### `--pause-build`
 This flag is mostly used during development of Packit. When `--pause-build` is specified Packit pauses directly after the build script has executed. It will also show the temporary directory where the build was done and wait for you to press enter to continue. This makes it possible to go to this directory and manually run commands. This is handy when debugging problems for a certain package.

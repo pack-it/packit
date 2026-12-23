@@ -190,6 +190,11 @@ impl<'a> Installer<'a> {
                 continue;
             }
 
+            // Don't execute rollback if the `skip-rollback` flag is specified (return the error early)
+            if self.options.skip_rollback {
+                return result;
+            }
+
             // Rollback the installation
             if let Err(e) = self.rollback(node.get_package_id(), state) {
                 error!(e, "Failed to rollback installation of {}", node.get_package_id().style());
