@@ -77,12 +77,17 @@ pub fn package(
     let checksum = Checksum::from_bytes(&compressed);
     let size = FileSize(compressed.len().try_into().map_err(PackagerError::SizeParseError)?);
 
-    let metadata = PrebuildFileMeta { checksum, size };
+    let file_extension = "tar.gz";
+    let metadata = PrebuildFileMeta {
+        file_extension: file_extension.into(),
+        checksum,
+        size,
+    };
     let metadata_string = toml::ser::to_string(&metadata)?;
 
     // Create the file names
     let filename = format!("{package_id}-{revisions}-{prebuild_id}");
-    let compressed_filename = format!("{filename}.tar.gz");
+    let compressed_filename = format!("{filename}.{file_extension}");
     let prepackage_file = destination.join(compressed_filename);
     let metadata_filename = format!("{filename}.toml");
     let metadata_file_path = destination.join(metadata_filename);

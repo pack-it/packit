@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Support for `doas` in install.sh
 - Rollbacks after failed installations, so Packit is not in a half state (note that installations are still not atomic)
 - The `skip-rollback` flag to skip the rollback function, making debugging easier for failed builds in some cases
+- Add `file_extension` field to metadata files that comes with a prebuild to specify the extension of the prebuild.
 
 ### Changes
 - The test environment now uses a fresh environment for each test and can be used in parallel.
