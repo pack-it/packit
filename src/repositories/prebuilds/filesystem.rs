@@ -10,7 +10,7 @@ use crate::{
     repositories::{
         error::{RepositoryError, Result},
         prebuilds::provider::PrebuildProviderImpl,
-        types::PrebuildFileMeta,
+        types::{PrebuildFileId, PrebuildFileMeta},
     },
     utils::ioerror::IOResultExt,
 };
@@ -31,8 +31,13 @@ impl PrebuildProviderImpl for FileSystemPrebuildProvider {
         Ok(toml::de::from_str(&metadata_string)?)
     }
 
-    fn read_prebuild(&self, package_id: &PackageId, revision: u64, prebuild_id: &str) -> Result<(ArchiveExtension, Box<dyn Read>)> {
-        let url = self.get_file_path(package_id, revision, prebuild_id, "tar.gz")?;
+    fn read_prebuild(&self, prebuild_file_id: &PrebuildFileId) -> Result<(ArchiveExtension, Box<dyn Read>)> {
+        let url = self.get_file_path(
+            prebuild_file_id.package_id,
+            prebuild_file_id.revision,
+            prebuild_file_id.prebuild_id,
+            prebuild_file_id.extension,
+        )?;
         let file = File::open(&url).err_with_path("read", &url)?;
 
         Ok((ArchiveExtension::from_path(&url.display().to_string()), Box::new(file)))

@@ -21,7 +21,7 @@ use crate::{
         error::{PackageNotFoundReason, RepositoryError, Result},
         metadata::MetadataProvider,
         prebuilds::PrebuildProvider,
-        types::{Date, IndexMeta, PackageMeta, PackageVersionMeta, PrebuildFileMeta, PrebuildsList, RepositoryMeta},
+        types::{Date, IndexMeta, PackageMeta, PackageVersionMeta, PrebuildFileId, PrebuildFileMeta, PrebuildsList, RepositoryMeta},
     },
     utils::{ioerror::IOResultExt, packit_version::current_packit_version, reading::ReadExt},
 };
@@ -470,31 +470,19 @@ impl<'a> RepositoryManager<'a> {
         revision: u64,
         prebuild_id: &str,
     ) -> Result<PrebuildFileMeta> {
-        self.get_prebuid_provider(repository_id)?.get_prebuild_meta(package, revision, prebuild_id)
+        self.get_prebuild_provider(repository_id)?.get_prebuild_meta(package, revision, prebuild_id)
     }
 
     /// Reads the prebuild of the given package version as `Read`, returns a tuple containing the archive extension and the `Read`.
     /// Returns a `RepositoryNotFoundError` if no repository with the given `repository_id` can be found.
-    pub fn read_prebuild(
-        &self,
-        repository_id: &str,
-        package: &PackageId,
-        revision: u64,
-        prebuild_id: &str,
-    ) -> Result<(ArchiveExtension, Box<dyn Read>)> {
-        self.get_prebuid_provider(repository_id)?.read_prebuild(package, revision, prebuild_id)
+    pub fn read_prebuild(&self, repository_id: &str, prebuild_file_id: &PrebuildFileId) -> Result<(ArchiveExtension, Box<dyn Read>)> {
+        self.get_prebuild_provider(repository_id)?.read_prebuild(prebuild_file_id)
     }
 
     /// Reads the prebuild of the given package version as bytes, returns a tuple containing the archive extension and the bytes.
     /// Returns a `RepositoryNotFoundError` if no repository with the given `repository_id` can be found.
-    pub fn read_prebuild_bytes(
-        &self,
-        repository_id: &str,
-        package: &PackageId,
-        revision: u64,
-        prebuild_id: &str,
-    ) -> Result<(ArchiveExtension, Bytes)> {
-        let (extension, read) = self.read_prebuild(repository_id, package, revision, prebuild_id)?;
+    pub fn read_prebuild_bytes(&self, repository_id: &str, prebuild_file_id: &PrebuildFileId) -> Result<(ArchiveExtension, Bytes)> {
+        let (extension, read) = self.read_prebuild(repository_id, prebuild_file_id)?;
         let bytes = read.read_all(None).err_operation("read prebuild bytes")?;
 
         Ok((extension, bytes))
@@ -647,7 +635,7 @@ impl<'a> RepositoryManager<'a> {
 
     /// A helper method to get the prebuild provider.
     /// Returns a `RepositoryNotFoundError` if no repository with the given `repository_id` can be found.
-    fn get_prebuid_provider(&self, repository_id: &str) -> Result<&PrebuildProvider> {
+    fn get_prebuild_provider(&self, repository_id: &str) -> Result<&PrebuildProvider> {
         // Check if repository is unsupported
         if self.unsupported_repositories.contains(repository_id) {
             return Err(RepositoryError::RepositoryNotSupported {
