@@ -10,7 +10,7 @@ use crate::{
             DEFAULT_PREBUILD_PROVIDER_ID, FILESYSTEM_PREBUILD_PROVIDER_ID, WEB_PREBUILD_PROVIDER_ID,
             filesystem::FileSystemPrebuildProvider, web::WebPrebuildProvider,
         },
-        types::PrebuildFileMeta,
+        types::{PrebuildFileId, PrebuildFileMeta},
     },
 };
 
@@ -18,7 +18,7 @@ use crate::{
 pub trait PrebuildProviderImpl {
     fn get_prebuild_meta(&self, package_id: &PackageId, revision: u64, prebuild_id: &str) -> Result<PrebuildFileMeta>;
 
-    fn read_prebuild(&self, package_id: &PackageId, revision: u64, prebuild_id: &str) -> Result<(ArchiveExtension, Box<dyn Read>)>;
+    fn read_prebuild(&self, prebuild_file_id: &PrebuildFileId) -> Result<(ArchiveExtension, Box<dyn Read>)>;
 }
 
 /// Generic prebuild repository provider, managing reading prebuild packages from a repository.
@@ -51,8 +51,8 @@ impl PrebuildProvider {
     }
 
     /// Reads the prebuild package as bytes, returns a tuple containing the origin url and the bytes.
-    pub fn read_prebuild(&self, package_id: &PackageId, revision: u64, prebuild_id: &str) -> Result<(ArchiveExtension, Box<dyn Read>)> {
-        self.inner.read_prebuild(package_id, revision, prebuild_id)
+    pub fn read_prebuild(&self, prebuild_file_id: &PrebuildFileId) -> Result<(ArchiveExtension, Box<dyn Read>)> {
+        self.inner.read_prebuild(prebuild_file_id)
     }
 }
 

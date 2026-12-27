@@ -18,7 +18,7 @@ use crate::{
     repositories::{
         error::RepositoryError,
         manager::RepositoryManager,
-        types::{IndexMeta, Licenses, PackageVersionMeta, RepositoryMeta},
+        types::{IndexMeta, Licenses, PackageVersionMeta, PrebuildFileId, RepositoryMeta},
     },
     utils::{
         ioerror::{self, IOResultExt},
@@ -326,7 +326,8 @@ impl<'a> PortableRepoCreator<'a> {
             Err(e) => return Err(e.into()),
         };
 
-        let (_, prebuild) = self.repository_manager.read_prebuild_bytes(repository_id, package_id, revision, prebuild_id)?;
+        let prebuild_file_id = PrebuildFileId::from(package_id, revision, prebuild_id, &prebuild_file_meta);
+        let (_, prebuild) = self.repository_manager.read_prebuild_bytes(repository_id, &prebuild_file_id)?;
 
         // Write to file
         let prebuild_name = format!("{package_id}-{revision}-{prebuild_id}.tar.gz");

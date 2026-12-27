@@ -7,14 +7,23 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     cli::display::logging::warning,
-    installer::types::VersionIntervals,
+    installer::types::{PackageId, VersionIntervals},
     platforms::{Target, TargetArchitecture},
     repositories::types::{Checksum, FileSize, TargetBounds, target_bounds::TargetName},
 };
 
+/// Represents the identifier of a prebuild file.
+pub struct PrebuildFileId<'a> {
+    pub package_id: &'a PackageId,
+    pub revision: u64,
+    pub prebuild_id: &'a str,
+    pub extension: &'a str,
+}
+
 /// Represents the metadata file that comes with a prebuild.
 #[derive(Serialize, Deserialize, Debug)]
 pub struct PrebuildFileMeta {
+    pub file_extension: String,
     pub checksum: Checksum,
     pub size: FileSize,
 }
@@ -35,6 +44,18 @@ pub struct PrebuildMeta {
 
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub exclude_paths: Vec<PathBuf>,
+}
+
+impl<'a> PrebuildFileId<'a> {
+    /// Creates a new `PrebuildFileId` from the required identifying information.
+    pub fn from(package_id: &'a PackageId, revision: u64, prebuild_id: &'a str, prebuild_meta: &'a PrebuildFileMeta) -> Self {
+        Self {
+            package_id,
+            revision,
+            prebuild_id,
+            extension: &prebuild_meta.file_extension,
+        }
+    }
 }
 
 impl PrebuildsList {

@@ -32,7 +32,7 @@ use crate::{
     },
     repositories::{
         manager::RepositoryManager,
-        types::{Checksum, PackageTarget},
+        types::{Checksum, PackageTarget, PrebuildFileId},
     },
     utils::{io, ioerror::IOResultExt, reading::ReadExt},
 };
@@ -415,7 +415,8 @@ impl<'a> Installer<'a> {
         let mut progressbar = ProgressBar::new(prebuild_meta.size.0.into(), message);
 
         // Download prebuild
-        let (extension, prebuild_read) = self.repository_manager.read_prebuild(repository_id, package, revision, prebuild_id)?;
+        let prebuild_file_id = PrebuildFileId::from(package, revision, prebuild_id, &prebuild_meta);
+        let (extension, prebuild_read) = self.repository_manager.read_prebuild(repository_id, &prebuild_file_id)?;
         let size = prebuild_meta.size.0 as usize;
         let bytes = prebuild_read.read_progress(Some(size), |x| progressbar.set_position(x as u64)).err_operation("read prebuild bytes")?;
 
