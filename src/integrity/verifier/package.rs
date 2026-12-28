@@ -614,7 +614,7 @@ fn check_package_test(package_id: &PackageId, register: &PackageRegister, config
     let mut read_files = Vec::new();
     for file in &local_metadata.external_test_files {
         let file_content = local_meta_handler.read_file_bytes(file)?;
-        read_files.push((file, file_content));
+        read_files.push((file.to_pathbuf(), file_content));
     }
 
     // Run the test script and only return true if the test itself failed

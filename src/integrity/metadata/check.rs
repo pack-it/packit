@@ -7,8 +7,8 @@ use crate::{
         error::RepositoryError,
         metadata::MetadataProvider,
         types::{
-            Checksum, IndexMeta, Licenses, PackageMeta, PackageTarget, PackageVersionMeta, Patch, RepositoryMeta, Source, Sources,
-            TargetBounds,
+            Checksum, IndexMeta, Licenses, Location, PackageMeta, PackageTarget, PackageVersionMeta, Patch, RepositoryMeta, Source,
+            Sources, TargetBounds,
         },
     },
     utils::{fuzzy, requests},
@@ -330,9 +330,14 @@ impl MetaCheck {
 
     /// Checks a specific source specified in a package version. Then iterates over all specified patches to check those as well.
     fn check_source(&mut self, package_id: &PackageId, target: &str, source: &Source) {
-        for url in source.mirrors.iter().chain(std::iter::once(&source.url)) {
+        let source_url = match &source.url {
+            Location::Url(url) => url,
+            Location::Path(_) => panic!("Oh no I'm a path!"),
+        };
+
+        for url in source.mirrors.iter().chain(std::iter::once(source_url)) {
             // Check source URL existence
-            let response = match requests::get(url) {
+            let response = match requests::get(url.clone()) {
                 Ok(response) if response.status().is_success() => response,
                 _ => {
                     let description = format!("The URL '{url}' of {} target '{target}' does not exist", package_id.style());
@@ -340,12 +345,6 @@ impl MetaCheck {
                     continue;
                 },
             };
-
-            // Check if URL is https
-            if !url.starts_with("https") {
-                let description = format!("The URL '{url}' of {} target '{target}' is not https", package_id.style());
-                self.issues.push(MetaIssue::default(description).set_issue_type(IssueType::Warning));
-            }
 
             // Get bytes from response
             let bytes = match response.bytes() {
@@ -388,10 +387,13 @@ impl MetaCheck {
     /// Checks a specific patch specified in a source.
     fn check_patch(&mut self, package_id: &PackageId, patch_number: &u32, patch: &Patch, target: &str) {
         // Check patch urls if the patch is a remote patch
-        if patch.url.starts_with("http://") || patch.url.starts_with("https://") {
-            self.check_patch_remote(package_id, patch_number, patch, target);
-            return;
-        }
+        let patch_url = match &patch.url {
+            Location::Url(_) => {
+                self.check_patch_remote(package_id, patch_number, patch, target);
+                return;
+            },
+            Location::Path(path_location) => path_location,
+        };
 
         // Check if local patch has mirrors specified
         if !patch.mirrors.is_empty() {
@@ -403,7 +405,7 @@ impl MetaCheck {
         }
 
         // Read file from repository
-        let file = match self.provider.read_file_bytes(&package_id.name, &patch.url) {
+        let file = match self.provider.read_file_bytes(&package_id.name, patch_url) {
             Ok(Some(file)) => file,
             Ok(None) => {
                 let description = format!("Patch {patch_number} of {} in target '{target}' does not exist", package_id.style());
@@ -432,10 +434,15 @@ impl MetaCheck {
 
     /// Checks the urls of a remote patch specified in a source.
     fn check_patch_remote(&mut self, package_id: &PackageId, patch_number: &u32, patch: &Patch, target: &str) {
+        let patch_url = match &patch.url {
+            Location::Url(url) => url,
+            Location::Path(_) => panic!("Oh no I'm a path!"),
+        };
+
         // Check all patch URL's
-        for url in patch.mirrors.iter().chain(std::iter::once(&patch.url)) {
+        for url in patch.mirrors.iter().chain(std::iter::once(patch_url)) {
             // Check source URL existence
-            let response = match requests::get(url) {
+            let response = match requests::get(url.clone()) {
                 Ok(response) if response.status().is_success() => response,
                 _ => {
                     let description = format!(
@@ -447,15 +454,6 @@ impl MetaCheck {
                     continue;
                 },
             };
-
-            // Check if URL is https
-            if !url.starts_with("https") {
-                let description = format!(
-                    "The URL '{url}' of {} in target '{target}' patch {patch_number} is not https",
-                    package_id.style(),
-                );
-                self.issues.push(MetaIssue::default(description).set_issue_type(IssueType::Warning));
-            }
 
             // Get bytes from response
             let bytes = match response.bytes() {

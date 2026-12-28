@@ -2,17 +2,19 @@
 use std::{collections::HashMap, ops::Not};
 
 use serde::{Deserialize, Deserializer, Serialize, de};
+use url::Url;
 
-use crate::repositories::types::{Checksum, FileSize};
+use crate::repositories::types::{Checksum, FileSize, Location};
 
 /// Represents a source, holding a URL and mirror URLs to the source code of a package.
 /// Also has a checksum to check the validity of the received source code.
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Source {
-    pub url: String,
+    pub url: Location,
 
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub mirrors: Vec<String>,
+    #[serde(serialize_with = "serialize_urls", deserialize_with = "deserialize_urls")]
+    pub mirrors: Vec<Url>,
     pub checksum: Checksum,
     pub size: FileSize,
 
@@ -42,10 +44,11 @@ pub enum Sources {
 /// Represents a patch to a source file, holding a URL, mirror URLs and a checksum to check validity.
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Patch {
-    pub url: String,
+    pub url: Location,
 
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub mirrors: Vec<String>,
+    #[serde(serialize_with = "serialize_urls", deserialize_with = "deserialize_urls")]
+    pub mirrors: Vec<Url>,
     pub checksum: Checksum,
     pub apply_in: Option<String>,
 }
@@ -92,4 +95,23 @@ impl<'de> Deserialize<'de> for Sources {
         let named = HashMap::deserialize(value).map_err(de::Error::custom)?;
         Ok(Sources::Named(named))
     }
+}
+
+/// This function implements serialization for `Vec<Url>`, because `Url` doesn't implement serialize
+/// and we cannot implement it because of the orphan rule.
+fn serialize_urls<S>(urls: &[Url], serializer: S) -> Result<S::Ok, S::Error>
+where
+    S: serde::Serializer,
+{
+    serializer.collect_seq(urls.iter().map(|u| u.as_str()))
+}
+
+/// This function implements deserialization for `Vec<Url>`, because `Url` doesn't implement deserialize
+/// and we cannot implement it because of the orphan rule.
+fn deserialize_urls<'de, D>(deserializer: D) -> Result<Vec<Url>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let strings = Vec::<String>::deserialize(deserializer)?;
+    strings.into_iter().map(|s| Url::parse(&s).map_err(serde::de::Error::custom)).collect()
 }

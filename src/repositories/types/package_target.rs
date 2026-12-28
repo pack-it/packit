@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     installer::types::Dependency,
-    repositories::types::{Requirement, Script},
+    repositories::types::{PathLocation, Requirement, Script},
 };
 
 /// Represents the package target data, containing the download url and installer type.
@@ -52,7 +52,7 @@ pub struct PackageTarget {
     pub use_uninstall: Option<bool>,
 
     #[serde(default, skip_serializing_if = "HashSet::is_empty")]
-    pub external_test_files: HashSet<String>,
+    pub external_test_files: HashSet<PathLocation>,
 
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub script_args: HashMap<String, String>,

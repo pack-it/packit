@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    str::FromStr,
+};
 
 use serde::{Deserialize, Serialize};
 
@@ -11,7 +14,7 @@ use crate::{
     platforms::Target,
     repositories::{
         error::{RepositoryError, Result},
-        types::{DeprecationInfo, Licenses, PackageTarget, Script, Source, Sources, TargetBounds},
+        types::{DeprecationInfo, Licenses, PackageTarget, PathLocation, Script, Source, Sources, TargetBounds},
     },
 };
 
@@ -61,7 +64,7 @@ pub struct PackageVersionMeta {
     pub use_uninstall: Option<bool>,
 
     #[serde(default, skip_serializing_if = "HashSet::is_empty")]
-    pub external_test_files: HashSet<String>,
+    pub external_test_files: HashSet<PathLocation>,
 
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub revisions: Vec<String>,
@@ -130,14 +133,16 @@ impl PackageVersionMeta {
 
     /// Gets the script path based on the `use_version_specific` parameter and given script.
     /// `use_version_specific` is only used if the script is None. The version is from `Self`.
-    fn get_script_path(&self, use_version_specific: bool, script: &Option<Script>, default_script_name: &str) -> String {
-        match script {
+    fn get_script_path(&self, use_version_specific: bool, script: &Option<Script>, default_script_name: &str) -> Result<PathLocation> {
+        let path = match script {
             Some(Script::NameOnly(name)) => format!("{name}.{SCRIPT_EXTENSION}"),
             Some(Script::Expanded { name, version_specific }) if *version_specific => format!("{}/{name}.{SCRIPT_EXTENSION}", self.version),
             Some(Script::Expanded { name, .. }) => format!("{}/{name}.{SCRIPT_EXTENSION}", self.version),
             None if use_version_specific => format!("{}/{default_script_name}.{SCRIPT_EXTENSION}", self.version),
             None => format!("{default_script_name}.{SCRIPT_EXTENSION}"),
-        }
+        };
+
+        PathLocation::from_str(&path)
     }
 
     /// Gets a target with the given target bounds.
@@ -148,42 +153,42 @@ impl PackageVersionMeta {
 
     /// Gets the build script path with the given target bounds.
     /// Returns a `RepositoryError::TargetError` if the target cannot be found.
-    pub fn get_build_script_path(&self, target_bounds: &TargetBounds) -> Result<String> {
+    pub fn get_build_script_path(&self, target_bounds: &TargetBounds) -> Result<PathLocation> {
         let target = self.get_target(target_bounds)?;
 
-        Ok(self.get_script_path(self.use_version_specific_build, &target.build_script, "build"))
+        self.get_script_path(self.use_version_specific_build, &target.build_script, "build")
     }
 
     /// Gets the pre-install script path with the given target bounds.
     /// Returns a `RepositoryError::TargetError` if the target cannot be found.
-    pub fn get_preinstall_script_path(&self, target_bounds: &TargetBounds) -> Result<String> {
+    pub fn get_preinstall_script_path(&self, target_bounds: &TargetBounds) -> Result<PathLocation> {
         let target = self.get_target(target_bounds)?;
 
-        Ok(self.get_script_path(self.use_version_specific_preinstall, &target.preinstall_script, "preinstall"))
+        self.get_script_path(self.use_version_specific_preinstall, &target.preinstall_script, "preinstall")
     }
 
     /// Gets the post-install script path with the given target bounds.
     /// Returns a `RepositoryError::TargetError` if the target cannot be found.
-    pub fn get_postinstall_script_path(&self, target_bounds: &TargetBounds) -> Result<String> {
+    pub fn get_postinstall_script_path(&self, target_bounds: &TargetBounds) -> Result<PathLocation> {
         let target = self.get_target(target_bounds)?;
 
-        Ok(self.get_script_path(self.use_version_specific_postinstall, &target.postinstall_script, "postinstall"))
+        self.get_script_path(self.use_version_specific_postinstall, &target.postinstall_script, "postinstall")
     }
 
     /// Gets the test script path with the given target bounds.
     /// Returns a `RepositoryError::TargetError` if the target cannot be found.
-    pub fn get_test_script_path(&self, target_bounds: &TargetBounds) -> Result<String> {
+    pub fn get_test_script_path(&self, target_bounds: &TargetBounds) -> Result<PathLocation> {
         let target = self.get_target(target_bounds)?;
 
-        Ok(self.get_script_path(self.use_version_specific_test, &target.test_script, "test"))
+        self.get_script_path(self.use_version_specific_test, &target.test_script, "test")
     }
 
     /// Gets the uninstall script path with the given target bounds.
     /// Returns a `RepositoryError::TargetError` if the target cannot be found.
-    pub fn get_uninstall_script_path(&self, target_bounds: &TargetBounds) -> Result<String> {
+    pub fn get_uninstall_script_path(&self, target_bounds: &TargetBounds) -> Result<PathLocation> {
         let target = self.get_target(target_bounds)?;
 
-        Ok(self.get_script_path(self.use_version_specific_uninstall, &target.uninstall_script, "uninstall"))
+        self.get_script_path(self.use_version_specific_uninstall, &target.uninstall_script, "uninstall")
     }
 
     /// Gets the script arguments for the given target.
@@ -196,10 +201,10 @@ impl PackageVersionMeta {
 
     /// Gets the external test files for the given target.
     /// Returns a `RepositoryError::TargetError` if the target cannot be found.
-    pub fn get_external_test_files(&self, target_bounds: &TargetBounds) -> Result<HashSet<&str>> {
+    pub fn get_external_test_files(&self, target_bounds: &TargetBounds) -> Result<HashSet<&PathLocation>> {
         let target = self.get_target(target_bounds)?;
 
-        Ok(self.external_test_files.iter().chain(target.external_test_files.iter()).map(|x| x.as_str()).collect())
+        Ok(self.external_test_files.iter().chain(target.external_test_files.iter()).collect())
     }
 
     /// Gets the number of revisions of the current package version metadata.

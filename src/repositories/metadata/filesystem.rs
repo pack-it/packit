@@ -13,7 +13,7 @@ use crate::{
     repositories::{
         error::{RepositoryError, Result},
         metadata::provider::MetadataProviderImpl,
-        types::{IndexMeta, PackageMeta, PackageVersionMeta, PrebuildsList, RepositoryMeta},
+        types::{IndexMeta, PackageMeta, PackageVersionMeta, PathLocation, PrebuildsList, RepositoryMeta},
     },
     utils::{io, ioerror::IOResultExt},
 };
@@ -61,9 +61,9 @@ impl MetadataProviderImpl for FileSystemMetadataProvider {
         Ok(Some(toml::de::from_str(&data)?))
     }
 
-    fn read_file_bytes(&self, package: &PackageName, file_path: &str) -> Result<Option<Bytes>> {
+    fn read_file_bytes(&self, package: &PackageName, file_path: &PathLocation) -> Result<Option<Bytes>> {
         let parent = self.path.join("packages").join(package);
-        let complete_path = io::normalize_path(&parent.join(file_path));
+        let complete_path = io::normalize_path(&parent.join(file_path.to_pathbuf()));
         if !complete_path.starts_with(parent) {
             return Err(RepositoryError::EscapeDirectoryError(file_path.to_string()));
         }
@@ -75,9 +75,9 @@ impl MetadataProviderImpl for FileSystemMetadataProvider {
         Ok(Some(fs::read(&complete_path).err_with_path("read", &complete_path)?.into()))
     }
 
-    fn read_file(&self, package: &PackageName, file_path: &str) -> Result<Option<String>> {
+    fn read_file(&self, package: &PackageName, file_path: &PathLocation) -> Result<Option<String>> {
         let parent = self.path.join("packages").join(package);
-        let complete_path = io::normalize_path(&parent.join(file_path));
+        let complete_path = io::normalize_path(&parent.join(file_path.to_pathbuf()));
         if !complete_path.starts_with(parent) {
             return Err(RepositoryError::EscapeDirectoryError(file_path.to_string()));
         }
@@ -89,9 +89,9 @@ impl MetadataProviderImpl for FileSystemMetadataProvider {
         Ok(Some(Self::read_file_string(&complete_path)?))
     }
 
-    fn read_source_file(&self, package: &PackageName, version: &Version, file_path: &str) -> Result<Box<dyn Read>> {
+    fn read_source_file(&self, package: &PackageName, version: &Version, file_path: &PathLocation) -> Result<Box<dyn Read>> {
         let parent = self.path.join("sources").join(package).join(version.to_string());
-        let complete_path = io::normalize_path(&parent.join(file_path));
+        let complete_path = io::normalize_path(&parent.join(file_path.to_pathbuf()));
         if !complete_path.starts_with(parent) {
             return Err(RepositoryError::EscapeDirectoryError(file_path.to_string()));
         }

@@ -4,6 +4,7 @@ use std::{
     collections::{HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
+    str::FromStr,
 };
 
 use bytes::Bytes;
@@ -22,7 +23,10 @@ use crate::{
     },
     repositories::{
         metadata::MetadataProvider,
-        types::{DeprecationInfo, Licenses, PackageMeta, PackageVersionMeta, PrebuildMeta, PrebuildsList, Requirement, TargetBounds},
+        types::{
+            DeprecationInfo, Licenses, PackageMeta, PackageVersionMeta, PathLocation, PrebuildMeta, PrebuildsList, Requirement,
+            TargetBounds,
+        },
     },
     utils::{ioerror::IOResultExt, serialization},
 };
@@ -45,7 +49,7 @@ pub struct LocalMetadata {
 
     #[serde(default, skip_serializing_if = "HashSet::is_empty")]
     #[serde(serialize_with = "serialization::serialize_set_sorted")]
-    pub external_test_files: HashSet<String>,
+    pub external_test_files: HashSet<PathLocation>,
 
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     #[serde(serialize_with = "serialization::serialize_map_sorted")]
@@ -178,8 +182,8 @@ impl<'a> LocalMetaPackageHandler<'a> {
 
     /// Reads the specified local metadata file from the storage of the given package.
     /// Returns the file as bytes.
-    pub fn read_file_bytes(&self, file: &str) -> Result<Bytes> {
-        let path = self.get_base_path().join(file);
+    pub fn read_file_bytes(&self, file: &PathLocation) -> Result<Bytes> {
+        let path = self.get_base_path().join(file.to_pathbuf());
         if !path.exists() {
             return Err(LocalMetadataError::LocalMetadataFileNotFound { file_path: path });
         }
@@ -249,7 +253,7 @@ impl<'a> LocalMetaPackageHandler<'a> {
             // Flatten external file directory names
             let normalized_file_name = normalize_external_test_file_path(external_file);
 
-            let destination = metadata_dir.join(normalized_file_name);
+            let destination = metadata_dir.join(normalized_file_name.to_pathbuf());
             let new_file = self.request_file(provider, external_file, true)?;
             if self.write_file_if_changed(&before_files, &mut after_files, destination, new_file)? {
                 updated = true;
@@ -362,14 +366,14 @@ impl<'a> LocalMetaPackageHandler<'a> {
     /// Requests a file from the given provider.
     /// If the file cannot be found, it returns an `LocalMetadataError::MetadataFileNotFound`, or None if the file is not required.
     /// Returns the bytes of the file if it can be found.
-    fn request_file(&self, provider: &MetadataProvider, file_path: &str, required: bool) -> Result<Option<Bytes>> {
+    fn request_file(&self, provider: &MetadataProvider, file_path: &PathLocation, required: bool) -> Result<Option<Bytes>> {
         let Some(bytes) = provider.read_file_bytes(&self.package_id.name, file_path)? else {
             if !required {
                 return Ok(None);
             }
 
             return Err(LocalMetadataError::RepositoryMetadataFileNotFound {
-                file_path: file_path.into(),
+                file_path: file_path.to_string(),
             });
         };
 
@@ -412,6 +416,7 @@ impl<'a> LocalMetaPackageHandler<'a> {
 }
 
 /// Normalizes the external test file path by flattening directories into the filename.
-fn normalize_external_test_file_path(external_test_file: &str) -> String {
-    external_test_file.replace("/", "-")
+/// TODO
+fn normalize_external_test_file_path(external_test_file: &PathLocation) -> PathLocation {
+    PathLocation::from_str(&external_test_file.get_path_components().join("-")).expect("Expected valid path")
 }
