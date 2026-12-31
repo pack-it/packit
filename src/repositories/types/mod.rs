@@ -3,6 +3,7 @@ mod checksum;
 mod common;
 mod index;
 mod license;
+mod location;
 mod package;
 mod package_target;
 mod package_version;
@@ -30,6 +31,9 @@ pub use self::common::Script;
 pub use self::common::Date;
 pub use self::common::DeprecationInfo;
 pub use self::common::FileSize;
+
+pub use self::location::Location;
+pub use self::location::PathLocation;
 
 pub use self::source::Patch;
 pub use self::source::Source;

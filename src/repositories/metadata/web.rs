@@ -11,7 +11,7 @@ use crate::{
     repositories::{
         error::{RepositoryError, Result},
         metadata::provider::MetadataProviderImpl,
-        types::{IndexMeta, PackageMeta, PackageVersionMeta, PrebuildsList, RepositoryMeta},
+        types::{IndexMeta, PackageMeta, PackageVersionMeta, PathLocation, PrebuildsList, RepositoryMeta},
     },
     utils::requests,
 };
@@ -63,7 +63,7 @@ impl MetadataProviderImpl for WebMetadataProvider {
         Ok(Some(toml::de::from_str(&response.text()?)?))
     }
 
-    fn read_file_bytes(&self, package: &PackageName, file_path: &str) -> Result<Option<Bytes>> {
+    fn read_file_bytes(&self, package: &PackageName, file_path: &PathLocation) -> Result<Option<Bytes>> {
         let parent = format!("{}/packages/{package}", self.url);
         let Some(response) = self.request_file(parent, file_path)? else {
             return Ok(None);
@@ -72,7 +72,7 @@ impl MetadataProviderImpl for WebMetadataProvider {
         Ok(Some(response.bytes()?))
     }
 
-    fn read_file(&self, package: &PackageName, file_path: &str) -> Result<Option<String>> {
+    fn read_file(&self, package: &PackageName, file_path: &PathLocation) -> Result<Option<String>> {
         let parent = format!("{}/packages/{package}", self.url);
         let Some(response) = self.request_file(parent, file_path)? else {
             return Ok(None);
@@ -81,7 +81,7 @@ impl MetadataProviderImpl for WebMetadataProvider {
         Ok(Some(response.text()?))
     }
 
-    fn read_source_file(&self, package: &PackageName, version: &Version, file_path: &str) -> Result<Box<dyn Read>> {
+    fn read_source_file(&self, package: &PackageName, version: &Version, file_path: &PathLocation) -> Result<Box<dyn Read>> {
         let parent = format!("{}/sources/{package}/{version}", self.url);
         let Some(response) = self.request_file(parent, file_path)? else {
             return Err(RepositoryError::SourceFileNotFound {
@@ -131,7 +131,7 @@ impl WebMetadataProvider {
     /// `RepositoryError::UnsuccessfulRequest` is returned in case of failure. If the given `file_path`
     /// escapes the given parent directory `RepositoryError::EscapeDirectoryError` is returned.
     /// If the response status is 404 `None` is returned.
-    fn request_file(&self, parent: String, file_path: &str) -> Result<Option<Response>> {
+    fn request_file(&self, parent: String, file_path: &PathLocation) -> Result<Option<Response>> {
         let path = Url::parse(&format!("{parent}/{file_path}"))?.to_string();
         if !path.starts_with(&parent) {
             return Err(RepositoryError::EscapeDirectoryError(file_path.to_string()));

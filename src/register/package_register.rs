@@ -376,7 +376,7 @@ pub mod tests {
     };
     use crate::platforms::TargetArchitecture;
     use crate::repositories::types::package_meta_tests::create_package_meta;
-    use crate::repositories::types::{Checksum, FileSize, Licenses, Source, Sources, TargetBounds};
+    use crate::repositories::types::{Checksum, FileSize, Licenses, Location, PathLocation, Source, Sources, TargetBounds};
 
     use super::*;
 
@@ -492,7 +492,7 @@ pub mod tests {
             external_test_files: HashSet::new(),
             deprecation: None,
             sources: Sources::Single(Source {
-                url: "-".to_string(),
+                url: Location::Path(PathLocation::from_str("-").unwrap()),
                 checksum: Checksum { sha256: [0; 32] },
                 size: FileSize(0),
                 mirrors: Vec::new(),

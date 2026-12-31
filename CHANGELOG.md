@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Build and test scripts now have the package `bin` directory in their `PATH`.
 - The automatic license detection in the builder now skips symlinks to files that were already included.
 - Refactor of the verifier so that it does the checks in sequence instead of tree based.
+- A stricter implementation for fields that can be a path or url.
 
 ### Fixed
 - Fix `LocalMetadataExistence` verifier fix not updating the last refresh and update state in the register.

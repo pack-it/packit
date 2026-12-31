@@ -589,7 +589,7 @@ impl<'a> Installer<'a> {
                 self.repository_manager.read_file_bytes(&install_meta.repository_id, &install_meta.package_metadata.name, file)?;
 
             match file_content {
-                Some(content) => read_files.push((file, content)),
+                Some(content) => read_files.push((file.to_pathbuf(), content)),
                 None => {
                     warning!("Skipping test, because the required files could not be downloaded");
                     return Ok(());

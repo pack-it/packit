@@ -67,6 +67,15 @@ pub enum RepositoryError {
     #[error("Cannot request repository file from external repository")]
     RequestError(Arc<reqwest::Error>),
 
+    #[error("Empty path location is not allowed")]
+    EmptyPathLocation,
+
+    #[error("Invalid path location '{location}', {msg}")]
+    InvalidPathLocation {
+        location: String,
+        msg: String,
+    },
+
     #[error("Error while interacting with filesystem")]
     IOError(#[from] ioerror::IOError),
 

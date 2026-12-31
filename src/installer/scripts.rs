@@ -21,7 +21,7 @@ use crate::{
         types::{PackageId, PackageName},
     },
     platforms::{Os, TargetArchitecture, tool_detection::error::ToolDetectionError},
-    repositories::{error::RepositoryError, manager::RepositoryManager},
+    repositories::{error::RepositoryError, manager::RepositoryManager, types::PathLocation},
     utils::{
         env::Environment,
         ioerror::{self, IOResultExt},
@@ -154,15 +154,15 @@ pub fn run_post_script(script_data: &ScriptData) -> Result<()> {
 /// Runs the given test script, in a newly created temp directory.
 /// It also writes the specified external test files to the temp directory.
 /// Note that the script should be a `.sh` script on Linux and macOS and a `.bat` on Windows.
-pub fn run_test_script(script_data: &ScriptData, external_files: &Vec<(&String, Bytes)>, script_env: ScriptEnv) -> Result<()> {
+pub fn run_test_script(script_data: &ScriptData, external_files: &Vec<(PathBuf, Bytes)>, script_env: ScriptEnv) -> Result<()> {
     // Check if all test requirements are satisfied
     script_env.check_requirements_satisfied()?;
 
     let temp_dir = TempDir::new().map_err(ScriptError::TempCreationError)?;
 
     // Install external files into the temp directory
-    for (file_name, file_content) in external_files {
-        fs::write(temp_dir.path().join(file_name), file_content).map_err(ScriptError::SaveError)?;
+    for (file_path, file_content) in external_files {
+        fs::write(temp_dir.path().join(file_path), file_content).map_err(ScriptError::SaveError)?;
     }
 
     run_script(script_data, &temp_dir, script_env.try_into()?, true)
@@ -270,7 +270,7 @@ fn run_script(script_data: &ScriptData, run_dir: impl AsRef<Path>, env: Environm
 /// Downloads a script and saves it as a temp file.
 pub fn download_script(
     repository_manager: &RepositoryManager,
-    script_path: &str,
+    script_path: &PathLocation,
     package_name: &PackageName,
     repository_id: &str,
 ) -> Result<NamedTempFile> {

@@ -13,7 +13,7 @@ use crate::{
         metadata::{
             FILESYSTEM_METADATA_PROVIDER_ID, WEB_METADATA_PROVIDER_ID, filesystem::FileSystemMetadataProvider, web::WebMetadataProvider,
         },
-        types::{IndexMeta, PackageMeta, PackageVersionMeta, PrebuildsList, RepositoryMeta},
+        types::{IndexMeta, PackageMeta, PackageVersionMeta, PathLocation, PrebuildsList, RepositoryMeta},
     },
 };
 
@@ -29,11 +29,11 @@ pub trait MetadataProviderImpl {
 
     fn read_prebuilds_list(&self, package: &PackageName, version: &Version) -> Result<Option<PrebuildsList>>;
 
-    fn read_file_bytes(&self, package: &PackageName, file_path: &str) -> Result<Option<Bytes>>;
+    fn read_file_bytes(&self, package: &PackageName, file_path: &PathLocation) -> Result<Option<Bytes>>;
 
-    fn read_file(&self, package: &PackageName, file_path: &str) -> Result<Option<String>>;
+    fn read_file(&self, package: &PackageName, file_path: &PathLocation) -> Result<Option<String>>;
 
-    fn read_source_file(&self, package: &PackageName, version: &Version, file_path: &str) -> Result<Box<dyn Read>>;
+    fn read_source_file(&self, package: &PackageName, version: &Version, file_path: &PathLocation) -> Result<Box<dyn Read>>;
 }
 
 /// Generic metadata repository provider, managing the reading of metadata from a repository.
@@ -87,17 +87,17 @@ impl MetadataProvider {
     }
 
     /// Reads the requested file from the repository as bytes.
-    pub fn read_file_bytes(&self, package: &PackageName, file_path: &str) -> Result<Option<Bytes>> {
+    pub fn read_file_bytes(&self, package: &PackageName, file_path: &PathLocation) -> Result<Option<Bytes>> {
         self.inner.read_file_bytes(package, file_path)
     }
 
     /// Reads the requested file from the repository.
-    pub fn read_file(&self, package: &PackageName, file_path: &str) -> Result<Option<String>> {
+    pub fn read_file(&self, package: &PackageName, file_path: &PathLocation) -> Result<Option<String>> {
         self.inner.read_file(package, file_path)
     }
 
     /// Reads the requested file from the repository sources directory.
-    pub fn read_source_file(&self, package_id: &PackageId, file_path: &str) -> Result<Box<dyn Read>> {
+    pub fn read_source_file(&self, package_id: &PackageId, file_path: &PathLocation) -> Result<Box<dyn Read>> {
         self.inner.read_source_file(&package_id.name, &package_id.version, file_path)
     }
 }

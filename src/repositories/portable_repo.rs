@@ -2,7 +2,7 @@
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     fs,
-    path::{Path, PathBuf},
+    path::Path,
 };
 
 use serde::Serialize;
@@ -18,7 +18,7 @@ use crate::{
     repositories::{
         error::RepositoryError,
         manager::RepositoryManager,
-        types::{IndexMeta, Licenses, PackageVersionMeta, PrebuildFileId, RepositoryMeta},
+        types::{IndexMeta, Licenses, PackageVersionMeta, PathLocation, PrebuildFileId, RepositoryMeta},
     },
     utils::{
         ioerror::{self, IOResultExt},
@@ -346,11 +346,11 @@ impl<'a> PortableRepoCreator<'a> {
         &self,
         package_name: &PackageName,
         repository_id: &str,
-        file_path: &str,
+        file_path: &PathLocation,
         package_path: &Path,
         allow_missing: bool,
     ) -> Result<()> {
-        let destination = package_path.join(PathBuf::from(file_path));
+        let destination = package_path.join(file_path.to_pathbuf());
 
         // Skip downloading if we already downloaded the file
         if destination.exists() {
@@ -367,7 +367,7 @@ impl<'a> PortableRepoCreator<'a> {
             None => {
                 return Err(PortableRepoError::FileNotFound {
                     package_name: package_name.clone(),
-                    file_name: file_path.into(),
+                    file_name: file_path.to_string(),
                 });
             },
         };

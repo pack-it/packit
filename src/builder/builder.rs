@@ -29,7 +29,7 @@ use crate::{
     register::package_register::PackageRegister,
     repositories::{
         manager::RepositoryManager,
-        types::{Checksum, Patch, Source},
+        types::{Checksum, Location, Patch, Source},
     },
     utils::{io, ioerror::IOResultExt, patches, reading::ReadExt, requests},
 };
@@ -233,16 +233,12 @@ impl<'a> Builder<'a> {
 
         // Only unpack if the source does not specify the skip_unpack option, write file otherwise
         if !source.skip_unpack {
-            let extention = ArchiveExtension::from_path(&source.url);
+            let extention = ArchiveExtension::from_path(&source.url.to_string());
             unpack(source_message, extention, bytes, destination_dir, true)?;
         } else {
-            // If the url is not a url assume that it's a path
-            let file_name = match source.url.starts_with("http://") || source.url.starts_with("https://") {
-                true => {
-                    let url = Url::parse(&source.url)?;
-                    &url.path_segments().and_then(|mut x| x.next_back()).unwrap_or("source_file").to_owned()
-                },
-                false => &source.url,
+            let file_name = match &source.url {
+                Location::Url(url) => url.path_segments().and_then(|mut x| x.next_back()).unwrap_or("source_file").to_owned(),
+                Location::Path(path) => path.to_string(),
             };
 
             let file_path = destination_dir.join(file_name);
@@ -288,61 +284,64 @@ impl<'a> Builder<'a> {
 
     /// Downloads a patch, either from the given url or from the repository. Shows a spinner during the download.
     fn download_patch(&self, id: u32, patch: &Patch, package_id: &PackageId, repository_id: &str, source_message: &str) -> Result<Bytes> {
-        // Download patch from the url if it starts with 'http://' or 'https://'
-        if patch.url.starts_with("http://") || patch.url.starts_with("https://") {
-            let spinner_message = format!("Downloading patch {id} of {source_message} from '{}'", patch.url.cyan());
-            let mut spinner = Spinner::new(spinner_message);
-            spinner.show();
+        match &patch.url {
+            Location::Url(url) => {
+                let spinner_message = format!("Downloading patch {id} of {source_message} from '{}'", patch.url.to_string().cyan());
+                let mut spinner = Spinner::new(spinner_message);
+                spinner.show();
 
-            let callback = |(alternative, _): (Option<&str>, _)| {
-                let Some(alternative) = alternative else { return };
+                let callback = |(alternative, _): (Option<&Url>, _)| {
+                    let Some(alternative) = alternative else { return };
 
-                let message = format!(
-                    "Downloading patch {id} of {source_message} from alternative '{}'",
-                    alternative.cyan()
-                );
-                spinner.adjust_message(message);
-            };
+                    let message = format!(
+                        "Downloading patch {id} of {source_message} from alternative '{}'",
+                        alternative.to_string().cyan()
+                    );
+                    spinner.adjust_message(message);
+                };
 
-            let bytes = download_file(&patch.url, &patch.mirrors, &patch.checksum, callback, None)?;
-            spinner.finish();
-            return Ok(bytes);
+                let bytes = download_file(url, &patch.mirrors, &patch.checksum, callback, None)?;
+                spinner.finish();
+
+                Ok(bytes)
+            },
+            Location::Path(path) => {
+                // Create download spinner
+                let spinner_message = format!("Downloading patch {id} of {source_message} from repository '{repository_id}'");
+                let spinner = Spinner::new(spinner_message);
+                spinner.show();
+
+                // Download patch file from the repository itself
+                let file = self
+                    .repository_manager
+                    .read_file_bytes(repository_id, &package_id.name, path)?
+                    .ok_or(BuilderError::RepositoryPatchNotFound)?;
+
+                // Calculate the checksum
+                let calculated_checksum = Checksum::from_bytes(&file);
+
+                // Check equality of checksum
+                if patch.checksum != calculated_checksum {
+                    return Err(BuilderError::ChecksumError);
+                }
+
+                // Finish download spinner
+                spinner.finish();
+
+                Ok(file)
+            },
         }
-
-        // Create download spinner
-        let spinner_message = format!("Downloading patch {id} of {source_message} from repository '{repository_id}'");
-        let spinner = Spinner::new(spinner_message);
-        spinner.show();
-
-        // Download patch file from the repository itself
-        let file = self
-            .repository_manager
-            .read_file_bytes(repository_id, &package_id.name, &patch.url)?
-            .ok_or(BuilderError::RepositoryPatchNotFound)?;
-
-        // Calculate the checksum
-        let calculated_checksum = Checksum::from_bytes(&file);
-
-        // Check equality of checksum
-        if patch.checksum != calculated_checksum {
-            return Err(BuilderError::ChecksumError);
-        }
-
-        // Finish download spinner
-        spinner.finish();
-
-        Ok(file)
     }
 
     /// Downloads the source file of the package. Shows the download progress in a `ProgressBar` or a spinner if the source is a path.
     fn download_source(&self, source: &Source, repository_id: &str, package_id: &PackageId, source_message: &str) -> Result<Bytes> {
-        let retrieve_message = format!("Retrieving {source_message} from '{}'", source.url.cyan());
+        let retrieve_message = format!("Retrieving {source_message} from '{}'", source.url.to_string().cyan());
         let full_message = format!("{retrieve_message}\nDownloading {source_message}");
         let mut progressbar = ProgressBar::new(source.size.0.into(), full_message);
 
-        let callback = |(alternative, progress): (Option<&str>, Option<usize>)| {
+        let callback = |(alternative, progress): (Option<&Url>, Option<usize>)| {
             if let Some(alternative) = alternative {
-                let retrieve_message = format!("Retrieving {source_message} from alternative '{}'", alternative.cyan());
+                let retrieve_message = format!("Retrieving {source_message} from alternative '{}'", alternative.to_string().cyan());
                 progressbar.adjust_prefix(format!("{retrieve_message}\nDownloading {source_message}"));
             }
 
@@ -354,11 +353,10 @@ impl<'a> Builder<'a> {
         let size = source.size.0 as usize;
 
         // Retrieves the source bytes from the path if it's not a url
-        if !source.url.starts_with("http://") && !source.url.starts_with("https://") {
-            return self.download_repository_source_file(repository_id, package_id, callback, source);
+        match &source.url {
+            Location::Url(url) => download_file(url, &source.mirrors, &source.checksum, callback, Some(size)),
+            Location::Path(_) => self.download_repository_source_file(repository_id, package_id, callback, source),
         }
-
-        download_file(&source.url, &source.mirrors, &source.checksum, callback, Some(size))
     }
 
     /// Downloads a file from the repository source. Checks against a checksum to make sure the bytes are correct.
@@ -370,10 +368,15 @@ impl<'a> Builder<'a> {
         source: &Source,
     ) -> Result<Bytes>
     where
-        F: FnMut((Option<&str>, Option<usize>)),
+        F: FnMut((Option<&Url>, Option<usize>)),
     {
+        let path = match &source.url {
+            Location::Url(_) => panic!("Oh no, I'm a URL"),
+            Location::Path(path) => path,
+        };
+
         // Get source file from the repository itself
-        let bytes = self.repository_manager.read_source_file(repository_id, package_id, &source.url)?;
+        let bytes = self.repository_manager.read_source_file(repository_id, package_id, path)?;
         let bytes = bytes.read_progress(Some(source.size.0 as usize), |x| callback((None, Some(x)))).err_operation("read source bytes")?;
 
         // Calculate the checksum
@@ -390,12 +393,12 @@ impl<'a> Builder<'a> {
 
 /// Downloads a file from the url, or one of the mirrors. Checks against a checksum and returns progress with a callback.
 /// Note that it only returns progress in the callback when `size` is `Some`.
-fn download_file<F>(url: &str, mirrors: &[String], checksum: &Checksum, mut callback: F, size: Option<usize>) -> Result<Bytes>
+fn download_file<F>(url: &Url, mirrors: &[Url], checksum: &Checksum, mut callback: F, size: Option<usize>) -> Result<Bytes>
 where
-    F: FnMut((Option<&str>, Option<usize>)),
+    F: FnMut((Option<&Url>, Option<usize>)),
 {
     // Try to download from the main url
-    let mut response = requests::get(url).map_err(BuilderError::RequestError);
+    let mut response = requests::get(url.clone()).map_err(BuilderError::RequestError);
     if let Ok(status_response) = &response
         && !status_response.status().is_success()
     {
@@ -411,7 +414,7 @@ where
         callback((Some(mirror), None));
 
         // Get response from alternative mirror
-        response = requests::get(mirror).map_err(BuilderError::RequestError);
+        response = requests::get(mirror.clone()).map_err(BuilderError::RequestError);
 
         // Check if the response itself is unsuccessful
         if let Ok(status_response) = &response
@@ -663,14 +666,14 @@ fn find_inner_build_dir(build_directory: PathBuf) -> Result<PathBuf> {
 #[cfg(test)]
 pub mod tests {
 
-    use std::{collections::HashMap, fs::File};
+    use std::{collections::HashMap, fs::File, str::FromStr};
 
     use tempfile::tempdir;
 
     use crate::{
         builder::builder::is_license_file,
         platforms::symlink::{create_symlink, platform},
-        repositories::types::FileSize,
+        repositories::types::{FileSize, PathLocation},
     };
 
     use super::*;
@@ -678,7 +681,7 @@ pub mod tests {
     /// A helper script which creates a test source struct.
     fn create_source(license_exclude: Vec<String>, license_include: Vec<String>) -> Source {
         Source {
-            url: "-".to_string(),
+            url: Location::Path(PathLocation::from_str("-").unwrap()),
             mirrors: vec![],
             checksum: Checksum { sha256: [0u8; 32] },
             size: FileSize(0),
