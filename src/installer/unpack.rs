@@ -43,7 +43,6 @@ pub enum ArchiveExtension {
 
 impl ArchiveExtension {
     /// Creates an `ArchiveExtension` from a path.
-    /// TODO
     pub fn from_path(path: &str) -> Self {
         let Some(extension) = io::get_last_extension(path) else {
             return Self::Unknown;

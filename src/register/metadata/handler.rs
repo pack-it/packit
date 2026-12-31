@@ -416,7 +416,6 @@ impl<'a> LocalMetaPackageHandler<'a> {
 }
 
 /// Normalizes the external test file path by flattening directories into the filename.
-/// TODO
 fn normalize_external_test_file_path(external_test_file: &PathLocation) -> PathLocation {
     PathLocation::from_str(&external_test_file.get_path_components().join("-")).expect("Expected valid path")
 }
