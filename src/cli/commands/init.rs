@@ -6,8 +6,8 @@ use std::{
     str::FromStr,
 };
 
-use chrono::DateTime;
 use clap::Args;
+use jiff::Timestamp;
 
 use crate::{
     cli::{
@@ -144,8 +144,8 @@ impl HandleCommand for InitArgs {
             dependencies: HashSet::new(),
             dependents: HashSet::new(),
             install_path: packit_package_path,
-            last_metadata_refresh: DateTime::default(), // Initialize to UNIX epoch
-            last_metadata_change: DateTime::default(),  // Initialize to UNIX epoch
+            last_metadata_refresh: Timestamp::default(), // Initialize to UNIX epoch
+            last_metadata_change: Timestamp::default(),  // Initialize to UNIX epoch
         };
         let active = false;
         let symlinked = false;
