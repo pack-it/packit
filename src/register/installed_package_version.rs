@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 use std::{collections::HashSet, path::PathBuf};
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::{config::Repository, installer::types::PackageId};
@@ -38,10 +38,10 @@ pub struct InstalledPackageVersion {
 
     // The default on the `last_metadata_refresh` and `last_metadata_change` is required to ensure backwards compatibility
     #[serde(default)]
-    pub last_metadata_refresh: DateTime<Utc>,
+    pub last_metadata_refresh: Timestamp,
 
     #[serde(default)]
-    pub last_metadata_change: DateTime<Utc>,
+    pub last_metadata_change: Timestamp,
 }
 
 fn is_repository_provider_default(value: &String) -> bool {
@@ -59,7 +59,7 @@ fn is_default_revision(val: &u64) -> bool {
 impl InstalledPackageVersion {
     // Updates the `last_metadata_refresh` and the `last_metadata_change` based on the `updated` parameter.
     pub fn update_metadata_refresh(&mut self, updated_metadata: bool) {
-        let now = Utc::now();
+        let now = Timestamp::now();
 
         self.last_metadata_refresh = now;
         if updated_metadata {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 use std::fmt::Display;
 
-use chrono::{Duration, Utc};
+use jiff::{Span, Timestamp, ToSpan, tz::TimeZone};
 use serde::{Deserialize, Serialize};
 
 /// Represents a script identifier, holding the scripts name and a bool which specifies
@@ -22,7 +22,7 @@ pub struct FileSize(pub u32);
 
 /// Represents a date in the metadata.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Date(chrono::NaiveDate);
+pub struct Date(jiff::civil::Date);
 
 /// Represents information about a package deprecation and disabling.
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -37,12 +37,14 @@ pub struct DeprecationInfo {
 }
 
 impl DeprecationInfo {
-    /// Defines the time limit outside of which deprecations are ignored.
-    pub const IGNORE_LIMIT: Duration = Duration::days(365);
+    /// Gets the time limit outside of which deprecations are ignored.
+    pub fn get_ignore_limit() -> Span {
+        1.year()
+    }
 
     /// Checks if the deprecation info should be ignored.
     pub fn should_ignore(&self) -> bool {
-        self.deprecated_from > Date::now().add_duration(Self::IGNORE_LIMIT)
+        self.deprecated_from > Date::now().add_span(Self::get_ignore_limit())
     }
 }
 
@@ -68,18 +70,18 @@ impl FileSize {
 
 impl Display for Date {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.0.format("%Y-%m-%d"))
+        write!(f, "{}", self.0.strftime("%Y-%m-%d"))
     }
 }
 
 impl Date {
     /// Gets the current date.
     pub fn now() -> Self {
-        Self(Utc::now().date_naive())
+        Self(Timestamp::now().to_zoned_datetime(TimeZone::UTC).date())
     }
 
-    /// Adds the given duration to the date.
-    pub fn add_duration(self, duration: Duration) -> Self {
-        Self(self.0 + duration)
+    /// Adds the given span to the date.
+    pub fn add_span(self, span: Span) -> Self {
+        Self(self.0 + span)
     }
 }

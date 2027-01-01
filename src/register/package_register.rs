@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use chrono::DateTime;
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -134,8 +134,8 @@ impl PackageRegister {
             dependencies: dependency_ids,
             dependents: HashSet::new(),
             install_path: install_path.into(),
-            last_metadata_refresh: DateTime::default(), // Initialize to UNIX epoch
-            last_metadata_change: DateTime::default(),  // Initialize to UNIX epoch
+            last_metadata_refresh: Timestamp::default(), // Initialize to UNIX epoch
+            last_metadata_change: Timestamp::default(),  // Initialize to UNIX epoch
         };
 
         self.add_package_raw(
@@ -398,8 +398,8 @@ pub mod tests {
             dependencies,
             dependents,
             install_path: "-".into(),
-            last_metadata_refresh: DateTime::default(),
-            last_metadata_change: DateTime::default(),
+            last_metadata_refresh: Timestamp::default(),
+            last_metadata_change: Timestamp::default(),
         }
     }
 
